@@ -1,0 +1,604 @@
+<UserControl x:Class="DuquxianToolbox.Plugin.Organizer.OrganizerView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             FontFamily="{StaticResource AppFontFamily}"
+             TextOptions.TextFormattingMode="Display"
+             UseLayoutRounding="True" SnapsToDevicePixels="True">
+    <UserControl.Resources>
+        <!-- 细进度条：明暗主题都跟随调色板 -->
+        <Style x:Key="ThinProgressBarStyle" TargetType="{x:Type ProgressBar}">
+            <Setter Property="Height" Value="5" />
+            <Setter Property="Minimum" Value="0" />
+            <Setter Property="Background" Value="{DynamicResource ControlStrokeBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type ProgressBar}">
+                        <Grid SnapsToDevicePixels="True">
+                            <Border x:Name="PART_Track" CornerRadius="2.5" Background="{TemplateBinding Background}" />
+                            <Border x:Name="PART_Indicator" CornerRadius="2.5" Background="{TemplateBinding Foreground}"
+                                    HorizontalAlignment="Left" />
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <!-- 不确定进度：整条指示器呼吸闪烁，表示还在处理而不是一条空槽 -->
+                            <Trigger Property="IsIndeterminate" Value="True">
+                                <Setter TargetName="PART_Indicator" Property="HorizontalAlignment" Value="Stretch" />
+                                <Trigger.EnterActions>
+                                    <BeginStoryboard x:Name="IndeterminatePulse">
+                                        <Storyboard RepeatBehavior="Forever" AutoReverse="True">
+                                            <DoubleAnimation Storyboard.TargetName="PART_Indicator" Storyboard.TargetProperty="Opacity"
+                                                             From="0.25" To="1" Duration="0:0:0.7" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.EnterActions>
+                                <Trigger.ExitActions>
+                                    <StopStoryboard BeginStoryboardName="IndeterminatePulse" />
+                                </Trigger.ExitActions>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- 可点击 / 可拖入的文件夹卡片 -->
+        <Style x:Key="OrganizerFolderCardStyle" TargetType="{x:Type Border}" BasedOn="{StaticResource CardBorderStyle}">
+            <Setter Property="Padding" Value="16,14" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource CardBackgroundHoverBrush}" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeHoverBrush}" />
+                </Trigger>
+                <Trigger Property="IsEnabled" Value="False">
+                    <Setter Property="Opacity" Value="0.6" />
+                    <Setter Property="Cursor" Value="Arrow" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="StepDotStyle" TargetType="{x:Type Border}">
+            <Setter Property="Width" Value="24" />
+            <Setter Property="Height" Value="24" />
+            <Setter Property="CornerRadius" Value="12" />
+            <Setter Property="Background" Value="{DynamicResource AccentSubtleBrush}" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+
+        <Style x:Key="StepNumberStyle" TargetType="{x:Type TextBlock}">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+
+        <Style x:Key="StepTitleStyle" TargetType="{x:Type TextBlock}">
+            <Setter Property="FontSize" Value="15" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Margin" Value="10,0,0,0" />
+        </Style>
+
+        <Style x:Key="StatChipStyle" TargetType="{x:Type Border}">
+            <Setter Property="Background" Value="{DynamicResource ControlBackgroundBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource ControlStrokeBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="12,7,14,8" />
+            <Setter Property="MinWidth" Value="80" />
+            <Setter Property="Margin" Value="6,3,0,3" />
+        </Style>
+
+        <Style x:Key="StatValueStyle" TargetType="{x:Type TextBlock}">
+            <Setter Property="FontSize" Value="19" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="FontFamily" Value="{StaticResource DisplayFontFamily}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+        </Style>
+
+        <Style x:Key="StatLabelStyle" TargetType="{x:Type TextBlock}" BasedOn="{StaticResource CaptionTextStyle}">
+            <Setter Property="Margin" Value="0,1,0,0" />
+        </Style>
+
+        <!-- 预览表格行：原文件 / 去向 / 拍摄时间及来源 / 状态 -->
+        <DataTemplate x:Key="PlanRowTemplate">
+            <Border BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,0,0,1" Padding="0,0,0,8" Margin="0,0,0,0">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="1.28*" />
+                        <ColumnDefinition Width="1.39*" />
+                        <ColumnDefinition Width="0.85*" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <!-- 原文件 -->
+                    <TextBlock Grid.Column="0" Text="{Binding FileName}" FontFamily="{StaticResource MonoFontFamily}"
+                               FontSize="12.5" Foreground="{DynamicResource TextPrimaryBrush}"
+                               TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                               ToolTip="{Binding SourcePath}" Margin="0,0,12,0" />
+
+                    <!-- 去向 -->
+                    <TextBlock Grid.Column="1" Text="{Binding TargetText}" FontFamily="{StaticResource MonoFontFamily}"
+                               FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}"
+                               TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                               ToolTip="{Binding TargetPath}" Margin="0,0,12,0" />
+
+                    <!-- 拍摄时间及来源 -->
+                    <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="0,0,12,0">
+                        <TextBlock Text="{Binding TakenAtText}" FontFamily="{StaticResource MonoFontFamily}"
+                                   FontSize="12.5" Foreground="{DynamicResource TextPrimaryBrush}" />
+                        <Border x:Name="SourceBadge" CornerRadius="9" Padding="7,1" Margin="0,4,0,0"
+                                HorizontalAlignment="Left" BorderThickness="1"
+                                BorderBrush="{DynamicResource ControlStrokeBrush}"
+                                Background="{DynamicResource ControlBackgroundBrush}">
+                            <TextBlock x:Name="SourceBadgeText" Text="{Binding TimeSourceText}" FontSize="11"
+                                       Foreground="{DynamicResource TextSecondaryBrush}" />
+                        </Border>
+                    </StackPanel>
+
+                    <!-- 状态 -->
+                    <StackPanel Grid.Column="3" VerticalAlignment="Center">
+                        <Border x:Name="StatusBadge" CornerRadius="9" Padding="8,2" HorizontalAlignment="Left"
+                                BorderThickness="1" Background="Transparent"
+                                BorderBrush="{DynamicResource ControlStrokeBrush}">
+                            <TextBlock x:Name="StatusText" Text="{Binding StatusText}" FontSize="11.5" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextSecondaryBrush}" />
+                        </Border>
+                        <TextBlock x:Name="StatusDetail" Text="{Binding StatusDetail}" FontSize="11"
+                                   Margin="2,4,0,0" Foreground="{DynamicResource TextTertiaryBrush}"
+                                   TextWrapping="Wrap" Visibility="Collapsed" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding IsCaptured}" Value="True">
+                    <Setter TargetName="SourceBadge" Property="Background" Value="{DynamicResource AccentSubtleBrush}" />
+                    <Setter TargetName="SourceBadge" Property="BorderBrush" Value="Transparent" />
+                    <Setter TargetName="SourceBadgeText" Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding StatusKey}" Value="ready">
+                    <Setter TargetName="StatusText" Property="Foreground" Value="{DynamicResource SuccessTextBrush}" />
+                    <Setter TargetName="StatusBadge" Property="BorderBrush" Value="{DynamicResource SuccessTextBrush}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding StatusKey}" Value="renamed">
+                    <Setter TargetName="StatusText" Property="Foreground" Value="{DynamicResource WarningTextBrush}" />
+                    <Setter TargetName="StatusBadge" Property="BorderBrush" Value="{DynamicResource WarningTextBrush}" />
+                    <Setter TargetName="StatusDetail" Property="Visibility" Value="Visible" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding StatusKey}" Value="estimated">
+                    <Setter TargetName="StatusText" Property="Foreground" Value="{DynamicResource WarningTextBrush}" />
+                    <Setter TargetName="StatusBadge" Property="BorderBrush" Value="{DynamicResource WarningTextBrush}" />
+                    <Setter TargetName="StatusDetail" Property="Visibility" Value="Visible" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding StatusKey}" Value="blocked">
+                    <Setter TargetName="StatusText" Property="Foreground" Value="{DynamicResource ErrorTextBrush}" />
+                    <Setter TargetName="StatusBadge" Property="BorderBrush" Value="{DynamicResource ErrorTextBrush}" />
+                    <Setter TargetName="StatusDetail" Property="Foreground" Value="{DynamicResource ErrorTextBrush}" />
+                    <Setter TargetName="StatusDetail" Property="Visibility" Value="Visible" />
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+
+        <!-- 失败文件行 -->
+        <DataTemplate x:Key="FailureRowTemplate">
+            <Grid Margin="0,3">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="200" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Grid.Column="0" Text="{Binding FileName}" FontFamily="{StaticResource MonoFontFamily}"
+                           FontSize="12.5" Foreground="{DynamicResource TextPrimaryBrush}"
+                           TextTrimming="CharacterEllipsis" ToolTip="{Binding FileName}" Margin="0,0,10,0" />
+                <TextBlock Grid.Column="1" Text="{Binding Error}" FontSize="12.5"
+                           Foreground="{DynamicResource ErrorTextBrush}" TextWrapping="Wrap" />
+            </Grid>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <ScrollViewer x:Name="MainScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+        <StackPanel MaxWidth="830" HorizontalAlignment="Stretch" Margin="0,2,8,20">
+
+            <!-- ============================ 第 1 步：选择文件夹 ============================ -->
+            <Grid Margin="0,6,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Border Style="{StaticResource StepDotStyle}">
+                    <TextBlock Text="1" Style="{StaticResource StepNumberStyle}" />
+                </Border>
+                <TextBlock Grid.Column="1" Text="选择文件夹" Style="{StaticResource StepTitleStyle}" />
+            </Grid>
+            <TextBlock Style="{StaticResource CaptionTextStyle}" Margin="34,4,0,0" TextWrapping="Wrap"
+                       Text="按拍摄时间分年份" />
+
+            <Grid Margin="0,12,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="12" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <!-- 待整理文件夹 -->
+                <Border x:Name="SourceCard" Grid.Column="0" Style="{StaticResource OrganizerFolderCardStyle}" Tag="source"
+                        AllowDrop="True" AutomationProperties.Name="待整理文件夹"
+                        ToolTip="点击选择，或拖入文件夹"
+                        MouseLeftButtonUp="FolderCard_MouseLeftButtonUp"
+                        DragOver="FolderCard_DragOver" Drop="FolderCard_Drop">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Border Width="42" Height="42" CornerRadius="10" Background="{DynamicResource AccentSubtleBrush}" VerticalAlignment="Center">
+                            <TextBlock Text="&#xE8B7;" FontFamily="{StaticResource IconFontFamily}" FontSize="19"
+                                       Foreground="{DynamicResource AccentTextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <StackPanel Grid.Column="1" Margin="12,0,10,0" VerticalAlignment="Center">
+                            <TextBlock Text="待整理文件夹" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                            <TextBlock x:Name="SourcePathText" Margin="0,4,0,0" FontSize="12.5" TextTrimming="CharacterEllipsis" />
+                            <TextBlock x:Name="SourceStatsText" Margin="0,4,0,0" Style="{StaticResource CaptionTextStyle}" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                        <Button x:Name="SourceChooseButton" Grid.Column="2" Style="{StaticResource SecondaryButtonStyle}" Tag="source"
+                                Content="选择" VerticalAlignment="Center" Click="ChooseFolder_Click"
+                                AutomationProperties.Name="选择待整理文件夹" />
+                    </Grid>
+                </Border>
+
+                <!-- 输出文件夹 -->
+                <Border x:Name="OutputCard" Grid.Column="2" Style="{StaticResource OrganizerFolderCardStyle}" Tag="output"
+                        AllowDrop="True" AutomationProperties.Name="输出文件夹"
+                        ToolTip="点击选择，或拖入文件夹"
+                        MouseLeftButtonUp="FolderCard_MouseLeftButtonUp"
+                        DragOver="FolderCard_DragOver" Drop="FolderCard_Drop">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Border Width="42" Height="42" CornerRadius="10" Background="{DynamicResource AccentSubtleBrush}" VerticalAlignment="Center">
+                            <TextBlock Text="&#xE838;" FontFamily="{StaticResource IconFontFamily}" FontSize="19"
+                                       Foreground="{DynamicResource AccentTextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <StackPanel Grid.Column="1" Margin="12,0,10,0" VerticalAlignment="Center">
+                            <TextBlock Text="输出文件夹" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                            <TextBlock x:Name="OutputPathText" Margin="0,4,0,0" FontSize="12.5" TextTrimming="CharacterEllipsis" />
+                            <TextBlock x:Name="OutputStatsText" Margin="0,4,0,0" Style="{StaticResource CaptionTextStyle}" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                        <Button x:Name="OutputChooseButton" Grid.Column="2" Style="{StaticResource SecondaryButtonStyle}" Tag="output"
+                                Content="选择" VerticalAlignment="Center" Click="ChooseFolder_Click"
+                                AutomationProperties.Name="选择输出文件夹" />
+                    </Grid>
+                </Border>
+            </Grid>
+
+            <Grid Margin="0,12,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Grid.Column="0" Style="{StaticResource CaptionTextStyle}" VerticalAlignment="Center" TextWrapping="Wrap"
+                           Margin="2,0,14,0"
+                           Text="JPG · PNG · HEIC · WEBP · MP4 · MOV" />
+                <Button x:Name="ScanButton" Grid.Column="1" Style="{StaticResource PrimaryButtonStyle}" Click="Scan_Click"
+                        AutomationProperties.Name="生成预览">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock x:Name="ScanButtonIcon" Text="&#xE721;" FontFamily="{StaticResource IconFontFamily}" FontSize="13"
+                                   VerticalAlignment="Center" Margin="0,0,8,0" />
+                        <TextBlock x:Name="ScanButtonText" Text="生成预览" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+            </Grid>
+
+            <!-- ============================ 第 2 步：整理预览 ============================ -->
+            <StackPanel x:Name="Step2Section" Margin="0,24,0,0">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Border Style="{StaticResource StepDotStyle}">
+                        <TextBlock Text="2" Style="{StaticResource StepNumberStyle}" />
+                    </Border>
+                    <TextBlock Grid.Column="1" Text="整理预览" Style="{StaticResource StepTitleStyle}" />
+                </Grid>
+
+                <!-- 空闲：提示 / 上次错误 -->
+                <Border x:Name="IdleCard" Style="{StaticResource CardBorderStyle}" Margin="0,12,0,0" Padding="16,15">
+                    <Grid>
+                        <Grid x:Name="IdleHintContent">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Border Width="38" Height="38" CornerRadius="10" Background="{DynamicResource ControlBackgroundBrush}" VerticalAlignment="Top">
+                                <TextBlock Text="&#xE721;" FontFamily="{StaticResource IconFontFamily}" FontSize="15"
+                                           Foreground="{DynamicResource TextTertiaryBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
+                                <TextBlock Text="暂无预览" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                <TextBlock Style="{StaticResource CaptionTextStyle}" Margin="0,4,0,0" TextWrapping="Wrap"
+                                           Text="选好两个文件夹，点击「生成预览」" />
+                            </StackPanel>
+                        </Grid>
+                        <Grid x:Name="IdleErrorContent" Visibility="Collapsed">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Border Width="38" Height="38" CornerRadius="10" Background="{DynamicResource ControlBackgroundBrush}" VerticalAlignment="Top">
+                                <TextBlock Text="&#xE783;" FontFamily="{StaticResource IconFontFamily}" FontSize="15"
+                                           Foreground="{DynamicResource ErrorTextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
+                                <TextBlock Text="操作未完成" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource ErrorTextBrush}" />
+                                <TextBlock x:Name="IdleErrorText" Style="{StaticResource CaptionTextStyle}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Grid>
+                    </Grid>
+                </Border>
+
+                <!-- 扫描中 -->
+                <Border x:Name="ScanCard" Style="{StaticResource CardBorderStyle}" Margin="0,12,0,0" Padding="16,14" Visibility="Collapsed">
+                    <StackPanel>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="&#xE721;" FontFamily="{StaticResource IconFontFamily}" FontSize="15"
+                                           Foreground="{DynamicResource AccentTextBrush}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                                <TextBlock Text="正在扫描…" FontSize="14" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                            </StackPanel>
+                            <Button x:Name="CancelScanButton" Grid.Column="1" Style="{StaticResource SubtleButtonStyle}"
+                                    Content="取消" Click="CancelScan_Click" Margin="0,0,-6,0" />
+                        </Grid>
+                        <ProgressBar x:Name="ScanProgress" Style="{StaticResource ThinProgressBarStyle}" IsIndeterminate="True" Margin="0,12,0,8" />
+                        <TextBlock x:Name="ScanDetail" Style="{StaticResource CaptionTextStyle}" TextTrimming="CharacterEllipsis" Text="正在检查…" />
+                    </StackPanel>
+                </Border>
+
+                <!-- 预览内容 -->
+                <StackPanel x:Name="PreviewCard" Margin="0,12,0,0" Visibility="Collapsed">
+
+                    <!-- 顶部概览卡 -->
+                    <Border Style="{StaticResource CardBorderStyle}" Padding="18,15,16,13">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Margin="0,0,12,0">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock x:Name="TotalCountText" Text="0" FontSize="30" FontWeight="SemiBold"
+                                               FontFamily="{StaticResource DisplayFontFamily}" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                    <TextBlock Text="个媒体文件" FontSize="13.5" Foreground="{DynamicResource TextSecondaryBrush}"
+                                               Margin="8,0,0,5" VerticalAlignment="Bottom" />
+                                </StackPanel>
+                                <TextBlock x:Name="OverviewDetailText" Style="{StaticResource CaptionTextStyle}" Margin="1,5,0,0" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <WrapPanel Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right">
+                                <Border Style="{StaticResource StatChipStyle}">
+                                    <StackPanel>
+                                        <TextBlock x:Name="ChipReadyValue" Text="0" Style="{StaticResource StatValueStyle}" />
+                                        <TextBlock Text="可整理" Style="{StaticResource StatLabelStyle}" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Style="{StaticResource StatChipStyle}">
+                                    <StackPanel>
+                                        <TextBlock x:Name="ChipAttentionValue" Text="0" Style="{StaticResource StatValueStyle}" />
+                                        <TextBlock Text="需留意" Style="{StaticResource StatLabelStyle}" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Style="{StaticResource StatChipStyle}">
+                                    <StackPanel>
+                                        <TextBlock x:Name="ChipBlockedValue" Text="0" Style="{StaticResource StatValueStyle}" />
+                                        <TextBlock Text="异常" Style="{StaticResource StatLabelStyle}" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Style="{StaticResource StatChipStyle}">
+                                    <StackPanel>
+                                        <TextBlock x:Name="ChipSkippedValue" Text="0" Style="{StaticResource StatValueStyle}" />
+                                        <TextBlock Text="跳过" Style="{StaticResource StatLabelStyle}" />
+                                    </StackPanel>
+                                </Border>
+                            </WrapPanel>
+                        </Grid>
+                    </Border>
+
+                    <!-- 空状态：没有可整理的媒体 -->
+                    <Border x:Name="EmptyState" Style="{StaticResource CardBorderStyle}" Margin="0,12,0,0" Padding="24,30" Visibility="Collapsed">
+                        <StackPanel HorizontalAlignment="Center" MaxWidth="470">
+                            <Border Width="54" Height="54" CornerRadius="14" Background="{DynamicResource ControlBackgroundBrush}" HorizontalAlignment="Center">
+                                <TextBlock Text="&#xE91B;" FontFamily="{StaticResource IconFontFamily}" FontSize="24"
+                                           Foreground="{DynamicResource TextTertiaryBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <TextBlock Text="没有照片或视频" FontSize="15.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"
+                                       HorizontalAlignment="Center" Margin="0,14,0,0" />
+                            <TextBlock Style="{StaticResource CaptionTextStyle}" TextAlignment="Center" TextWrapping="Wrap" Margin="0,6,0,0"
+                                       Text="未找到照片或视频（仅扫描文件夹顶层）" />
+                            <Button Content="重新选择文件夹" Style="{StaticResource SecondaryButtonStyle}" Click="ReselectSource_Click"
+                                    HorizontalAlignment="Center" Margin="0,16,0,0" />
+                        </StackPanel>
+                    </Border>
+
+                    <!-- 筛选、搜索与目标路径对照表 -->
+                    <Border x:Name="TableSection" Style="{StaticResource CardBorderStyle}" Padding="0" Margin="0,12,0,0">
+                        <StackPanel>
+                            <Grid Margin="16,12,16,10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <WrapPanel VerticalAlignment="Center" Margin="0,0,10,-8">
+                                    <RadioButton x:Name="FilterAll" Content="全部" Tag="all" GroupName="OrgFilter"
+                                                 Style="{StaticResource PillRadioButtonStyle}" Checked="Filter_Checked" IsChecked="True" />
+                                    <RadioButton x:Name="FilterReady" Content="可整理" Tag="ready" GroupName="OrgFilter"
+                                                 Style="{StaticResource PillRadioButtonStyle}" Checked="Filter_Checked" />
+                                    <RadioButton x:Name="FilterRenamed" Content="自动编号" Tag="renamed" GroupName="OrgFilter"
+                                                 Style="{StaticResource PillRadioButtonStyle}" Checked="Filter_Checked" />
+                                    <RadioButton x:Name="FilterEstimated" Content="按文件时间" Tag="estimated" GroupName="OrgFilter"
+                                                 Style="{StaticResource PillRadioButtonStyle}" Checked="Filter_Checked" />
+                                    <RadioButton x:Name="FilterBlocked" Content="异常" Tag="blocked" GroupName="OrgFilter"
+                                                 Style="{StaticResource PillRadioButtonStyle}" Checked="Filter_Checked" />
+                                </WrapPanel>
+                                <Grid Grid.Column="1" Width="190" VerticalAlignment="Top">
+                                    <TextBox x:Name="SearchBox" Padding="28,0,8,0" TextChanged="SearchBox_TextChanged"
+                                             AutomationProperties.Name="搜索文件" />
+                                    <TextBlock Text="&#xE721;" FontFamily="{StaticResource IconFontFamily}" FontSize="11"
+                                               Foreground="{DynamicResource TextTertiaryBrush}" VerticalAlignment="Center"
+                                               Margin="11,0,0,0" IsHitTestVisible="False" />
+                                    <TextBlock x:Name="SearchPlaceholder" Text="搜索文件或年份" FontSize="12.5"
+                                               Foreground="{DynamicResource TextTertiaryBrush}" VerticalAlignment="Center"
+                                               Margin="30,0,0,0" IsHitTestVisible="False" />
+                                </Grid>
+                            </Grid>
+
+                            <!-- 右侧多留 10px 给列表内滚动条（10px 宽），表头与行内容对齐 -->
+                            <Border BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,1,0,1"
+                                    Background="{DynamicResource SubtleHoverBrush}" Padding="12,8,22,8">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="1.28*" />
+                                        <ColumnDefinition Width="1.39*" />
+                                        <ColumnDefinition Width="0.85*" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="原文件" Style="{StaticResource CaptionTextStyle}" FontWeight="SemiBold" />
+                                    <TextBlock Grid.Column="1" Text="去向" Style="{StaticResource CaptionTextStyle}" FontWeight="SemiBold" />
+                                    <TextBlock Grid.Column="2" Text="拍摄时间" Style="{StaticResource CaptionTextStyle}" FontWeight="SemiBold" />
+                                    <TextBlock Grid.Column="3" Text="状态" Style="{StaticResource CaptionTextStyle}" FontWeight="SemiBold" />
+                                </Grid>
+                            </Border>
+
+                            <ListBox x:Name="PlanList" Style="{StaticResource PlainListBoxStyle}" MaxHeight="420"
+                                     ItemTemplate="{StaticResource PlanRowTemplate}" AutomationProperties.Name="整理预览列表"
+                                     PreviewMouseWheel="PlanList_PreviewMouseWheel" />
+
+                            <Border x:Name="NoMatchPanel" Visibility="Collapsed" Padding="16,24">
+                                <StackPanel HorizontalAlignment="Center">
+                                    <TextBlock Text="没有匹配的文件" FontSize="13" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Center" />
+                                    <Button Content="清除筛选" Style="{StaticResource SubtleButtonStyle}" Click="ClearFilter_Click"
+                                            HorizontalAlignment="Center" Margin="0,6,0,0" />
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- 确认执行 -->
+                    <Border x:Name="ConfirmBar" Style="{StaticResource CardBorderStyle}" Margin="0,12,0,0" Padding="16,14" Visibility="Collapsed">
+                        <StackPanel>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <Grid VerticalAlignment="Center" Margin="0,0,14,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="&#xE7BA;" FontFamily="{StaticResource IconFontFamily}" FontSize="14"
+                                               Foreground="{DynamicResource WarningTextBrush}" VerticalAlignment="Top" Margin="0,2,8,0" />
+                                    <TextBlock x:Name="ConfirmText" Grid.Column="1" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}"
+                                               TextWrapping="Wrap" VerticalAlignment="Center" />
+                                </Grid>
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Button x:Name="CancelPreviewButton" Style="{StaticResource SecondaryButtonStyle}" Content="取消"
+                                            Click="CancelPreview_Click" Margin="0,0,8,0" />
+                                    <Button x:Name="ConfirmButton" Style="{StaticResource PrimaryButtonStyle}" Click="Confirm_Click"
+                                            AutomationProperties.Name="确认整理">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="&#xE73E;" FontFamily="{StaticResource IconFontFamily}" FontSize="12"
+                                                       VerticalAlignment="Center" Margin="0,0,8,0" />
+                                            <TextBlock x:Name="ConfirmButtonText" Text="确认整理" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
+                                </StackPanel>
+                            </Grid>
+                            <StackPanel x:Name="ExecProgressPanel" Visibility="Collapsed" Margin="0,12,0,0">
+                                <ProgressBar x:Name="ExecProgress" Style="{StaticResource ThinProgressBarStyle}" Minimum="0" Maximum="1" Value="0" />
+                                <TextBlock x:Name="ExecProgressText" Style="{StaticResource CaptionTextStyle}" Margin="0,7,0,0" TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </StackPanel>
+
+            <!-- ============================ 第 3 步：执行结果 ============================ -->
+            <StackPanel x:Name="Step3Section" Margin="0,24,0,0" Visibility="Collapsed">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Border Style="{StaticResource StepDotStyle}">
+                        <TextBlock Text="3" Style="{StaticResource StepNumberStyle}" />
+                    </Border>
+                    <TextBlock Grid.Column="1" Text="整理结果" Style="{StaticResource StepTitleStyle}" />
+                </Grid>
+
+                <Border x:Name="DoneCard" Style="{StaticResource CardBorderStyle}" Margin="0,12,0,0" Padding="20,18">
+                    <StackPanel>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Border x:Name="DoneIconBadge" Width="44" Height="44" CornerRadius="22"
+                                    Background="{DynamicResource AccentSubtleBrush}" VerticalAlignment="Top">
+                                <TextBlock x:Name="DoneIcon" Text="&#xE73E;" FontFamily="{StaticResource IconFontFamily}" FontSize="18"
+                                           Foreground="{DynamicResource SuccessTextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <StackPanel Grid.Column="1" Margin="14,0,0,0">
+                                <TextBlock x:Name="DoneTitle" Text="整理完成" FontSize="17" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextPrimaryBrush}" />
+                                <TextBlock x:Name="DoneSummary" FontSize="13" Foreground="{DynamicResource TextSecondaryBrush}"
+                                           TextWrapping="Wrap" Margin="0,5,0,0" />
+                                <Grid Margin="0,9,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="输出位置" Style="{StaticResource CaptionTextStyle}" VerticalAlignment="Center" />
+                                    <TextBlock x:Name="DoneOutputText" Grid.Column="1" Style="{StaticResource CaptionTextStyle}" FontFamily="{StaticResource MonoFontFamily}"
+                                               Margin="8,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                </Grid>
+                            </StackPanel>
+                        </Grid>
+
+                        <Border x:Name="FailuresPanel" Visibility="Collapsed" Margin="0,16,0,0"
+                                BorderBrush="{DynamicResource ErrorTextBrush}" BorderThickness="1" CornerRadius="6" Padding="12,10">
+                            <StackPanel>
+                                <TextBlock x:Name="FailuresTitle" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource ErrorTextBrush}" />
+                                <ItemsControl x:Name="FailuresList" Margin="0,6,0,0" ItemTemplate="{StaticResource FailureRowTemplate}" />
+                            </StackPanel>
+                        </Border>
+
+                        <TextBlock x:Name="DoneHint" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,14,0,0" />
+
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,14,0,0">
+                            <Button x:Name="OpenOutputButton" Style="{StaticResource SecondaryButtonStyle}" Click="OpenOutput_Click" Margin="0,0,8,0">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE838;" FontFamily="{StaticResource IconFontFamily}" FontSize="13"
+                                               VerticalAlignment="Center" Margin="0,0,8,0" />
+                                    <TextBlock Text="打开文件夹" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                            <Button x:Name="RescanButton" Style="{StaticResource SecondaryButtonStyle}" Content="重新扫描"
+                                    Click="Rescan_Click" Margin="0,0,8,0" />
+                            <Button x:Name="OrganizeOtherButton" Style="{StaticResource PrimaryButtonStyle}" Content="整理其他文件夹"
+                                    Click="OrganizeOther_Click" />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

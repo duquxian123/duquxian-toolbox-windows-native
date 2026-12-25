@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>DuquxianToolbox.Plugin.MouseTsg809</RootNamespace>
+    <AssemblyName>DuquxianToolbox.Plugin.MouseTsg809</AssemblyName>
+    <Version>0.1.0</Version>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- 只引用契约程序集用于编译；运行时由工具箱本体提供 Core，不随插件一起复制 -->
+    <ProjectReference Include="..\..\src\DuquxianToolbox.Core\DuquxianToolbox.Core.csproj" Private="false" ExcludeAssets="runtime" />
+  </ItemGroup>
+
+</Project>

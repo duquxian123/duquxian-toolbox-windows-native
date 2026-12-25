@@ -1,0 +1,51 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <RootNamespace>DuquxianToolbox.Tests</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="coverlet.collector" Version="6.0.4" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- 引用 App 项目以测试 ToolLoader；真实插件 DLL 由下面的目标复制到输出目录的 TestPlugins 文件夹 -->
+    <ProjectReference Include="..\..\src\DuquxianToolbox.App\DuquxianToolbox.App.csproj" />
+    <!-- 只用于保证插件先编译，不把插件程序集作为静态引用 -->
+    <ProjectReference Include="..\..\plugins\DuquxianToolbox.Plugin.Organizer\DuquxianToolbox.Plugin.Organizer.csproj"
+                      ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\..\plugins\DuquxianToolbox.Plugin.MouseJzm7\DuquxianToolbox.Plugin.MouseJzm7.csproj"
+                      ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\..\plugins\DuquxianToolbox.Plugin.MouseTsg809\DuquxianToolbox.Plugin.MouseTsg809.csproj"
+                      ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TestPluginsSourceDir>$(MSBuildThisFileDirectory)..\..\plugins</TestPluginsSourceDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <TestPluginFile Include="$(TestPluginsSourceDir)\DuquxianToolbox.Plugin.Organizer\bin\$(Configuration)\net10.0-windows\DuquxianToolbox.Plugin.Organizer.dll" />
+    <TestPluginFile Include="$(TestPluginsSourceDir)\DuquxianToolbox.Plugin.MouseJzm7\bin\$(Configuration)\net10.0-windows\DuquxianToolbox.Plugin.MouseJzm7.dll" />
+    <TestPluginFile Include="$(TestPluginsSourceDir)\DuquxianToolbox.Plugin.MouseTsg809\bin\$(Configuration)\net10.0-windows\DuquxianToolbox.Plugin.MouseTsg809.dll" />
+  </ItemGroup>
+
+  <!-- 构建后：把真实插件 DLL 复制到测试输出目录的 TestPlugins 文件夹，供 ToolLoader 测试模拟 Plugins 目录 -->
+  <Target Name="CopyTestPlugins" AfterTargets="Build">
+    <Copy SourceFiles="@(TestPluginFile)" DestinationFolder="$(OutDir)TestPlugins" SkipUnchangedFiles="true" />
+  </Target>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+</Project>

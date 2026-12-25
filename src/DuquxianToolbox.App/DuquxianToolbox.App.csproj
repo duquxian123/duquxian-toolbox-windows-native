@@ -1,0 +1,51 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>DuquxianToolbox.App</RootNamespace>
+    <AssemblyName>DuquxianToolbox</AssemblyName>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\app.ico</ApplicationIcon>
+    <Version>0.1.0</Version>
+    <!-- 自包含输出：exe 自带 .NET 运行时，拷到别的 Windows 11 电脑上无需安装任何依赖即可运行 -->
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <Product>独去闲工具箱</Product>
+    <SatelliteResourceLanguages>zh-Hans</SatelliteResourceLanguages>
+    <AssemblyTitle>独去闲工具箱</AssemblyTitle>
+    <!-- 不把 Core 的 XML 文档文件带进输出/发布目录（源代码里的注释仍然保留） -->
+    <AllowedReferenceRelatedFileExtensions>.pdb</AllowedReferenceRelatedFileExtensions>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\DuquxianToolbox.Core\DuquxianToolbox.Core.csproj" />
+    <!-- 自带的功能插件互不引用，各自独立编译成 DLL；下面的目标把它们的 DLL 作为内嵌资源打进主程序，
+         发布产物只有单个 exe，运行时由 ToolLoader 从资源流加载。程序目录下若另有 Plugins 文件夹，仍会加载其中的外部插件。 -->
+    <ProjectReference Include="..\..\plugins\DuquxianToolbox.Plugin.Organizer\DuquxianToolbox.Plugin.Organizer.csproj"
+                      ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\..\plugins\DuquxianToolbox.Plugin.MouseJzm7\DuquxianToolbox.Plugin.MouseJzm7.csproj"
+                      ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\..\plugins\DuquxianToolbox.Plugin.MouseTsg809\DuquxianToolbox.Plugin.MouseTsg809.csproj"
+                      ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <PluginsSourceDir>$(MSBuildThisFileDirectory)..\..\plugins</PluginsSourceDir>
+  </PropertyGroup>
+
+  <!-- 构建 App 时三个插件项目已先编译完成，这里把插件 DLL 作为资源嵌入主程序集（逻辑名统一以 DuquxianToolbox.BundledPlugins. 开头） -->
+  <ItemGroup>
+    <EmbeddedResource Include="$(PluginsSourceDir)\DuquxianToolbox.Plugin.Organizer\bin\$(Configuration)\net10.0-windows\DuquxianToolbox.Plugin.Organizer.dll"
+                      LogicalName="DuquxianToolbox.BundledPlugins.DuquxianToolbox.Plugin.Organizer.dll" />
+    <EmbeddedResource Include="$(PluginsSourceDir)\DuquxianToolbox.Plugin.MouseJzm7\bin\$(Configuration)\net10.0-windows\DuquxianToolbox.Plugin.MouseJzm7.dll"
+                      LogicalName="DuquxianToolbox.BundledPlugins.DuquxianToolbox.Plugin.MouseJzm7.dll" />
+    <EmbeddedResource Include="$(PluginsSourceDir)\DuquxianToolbox.Plugin.MouseTsg809\bin\$(Configuration)\net10.0-windows\DuquxianToolbox.Plugin.MouseTsg809.dll"
+                      LogicalName="DuquxianToolbox.BundledPlugins.DuquxianToolbox.Plugin.MouseTsg809.dll" />
+  </ItemGroup>
+
+</Project>
