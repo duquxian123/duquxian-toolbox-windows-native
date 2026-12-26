@@ -128,6 +128,45 @@ public partial class Tsg809View : UserControl
         _errors = Profile is null ? [] : TsgMacroUtils.ValidateProfile(Profile, Model);
     }
 
+    private static Dictionary<string, object?> DescribeConfigData(Tsg809Config config) => new()
+    {
+        ["sleepMinutes"] = config.SleepMinutes,
+        ["wakeupMode"] = config.WakeupMode,
+        ["rawWakeupFlags"] = config.RawWakeupFlags,
+        ["rawHighspeedFlags"] = config.RawHighspeedFlags,
+        ["lightMode"] = config.LightMode,
+        ["reportRateIndex"] = config.ReportRateIndex,
+        ["dpiLevels"] = config.DpiLevels.ToArray(),
+    };
+
+    private static Dictionary<string, object?> DescribeStatusData(MouseDeviceStatus status)
+    {
+        var raw = status.RawConfig;
+        return new()
+        {
+            ["connected"] = status.Connected,
+            ["model"] = status.Model.ToModelString(),
+            ["battery"] = status.Battery,
+            ["charging"] = status.Charging,
+            ["firmware"] = status.Firmware,
+            ["rawSleepByte"] = raw.Count > 52 ? raw[52] : (int?)null,
+            ["rawWakeByte"] = raw.Count > 54 ? raw[54] : (int?)null,
+            ["rawConfigHex"] = raw.Count > 0 ? Convert.ToHexString(raw.Select(value => (byte)value).ToArray()) : "",
+        };
+    }
+
+    private void OnServiceLog(string message, Exception? error)
+    {
+        if (error is not null)
+        {
+            _context.Log.Error(message, error);
+        }
+        else
+        {
+            _context.Log.Info(message);
+        }
+    }
+
     private bool Confirm(string message)
     {
         var owner = Window.GetWindow(this);
@@ -189,6 +228,7 @@ public partial class Tsg809View : UserControl
         }
         catch (Exception error)
         {
+            _context.Log.Error("界面操作未完成", error);
             SetResult(ResultKind.Error, "操作未完成", error.Message);
             _context.Notify(error.Message, NotificationLevel.Error);
         }
@@ -242,9 +282,10 @@ public partial class Tsg809View : UserControl
                 _pendingSave = null;
             }
         }
-        catch
+        catch (Exception error)
         {
-            // 卸载时的兜底保存失败只能忽略：下次编辑或打开时会重新暂存。
+            // 卸载时的兜底保存失败不打断界面：下次编辑或打开时会重新暂存。
+            _context.Log.Warn("卸载时兜底保存草稿失败", error: error);
         }
     }
 
@@ -371,6 +412,7 @@ public partial class Tsg809View : UserControl
             if (_lastFailureToastSerialized != serialized)
             {
                 _lastFailureToastSerialized = serialized;
+                _context.Log.Warn("草稿自动暂存失败", error: error);
                 _context.Notify($"草稿自动暂存失败：{error.Message}", NotificationLevel.Error);
             }
 
@@ -429,6 +471,7 @@ public partial class Tsg809View : UserControl
             if (seq == _saveSeq)
             {
                 _saveError = error.Message;
+                _context.Log.Warn("草稿暂存失败", error: error);
                 _context.Notify($"草稿暂存失败：{error.Message}", NotificationLevel.Error);
                 if (_pendingSave is null && serialized != _persistedJson)
                 {
@@ -454,15 +497,25 @@ public partial class Tsg809View : UserControl
         RenderAll();
 
         var dataDirectory = _context.DataDirectory;
+        _context.Log.Info("开始加载 TSG809 配置", new { dataDirectory });
         try
         {
-            _service = await Task.Run(() => Tsg809Service.CreateAsync(dataDirectory, log: null));
+            _service = await Task.Run(() => Tsg809Service.CreateAsync(dataDirectory, log: OnServiceLog));
             _state = _service.GetState();
             _persistedJson = SerializeState(_state);
             _persistedProfile = _state.Profile.Clone();
             _deviceBaseline = null;
             _selectedMacroId = _state.Profile.Macros.FirstOrDefault()?.Id;
             _loadError = null;
+            _context.Log.Info("本地配置加载成功", new
+            {
+                profileId = _state.Profile.Id,
+                sleepMinutes = _state.Profile.Config.SleepMinutes,
+                wakeupMode = _state.Profile.Config.WakeupMode,
+                rawWakeupFlags = _state.Profile.Config.RawWakeupFlags,
+                bindingsCount = _state.Profile.Bindings.Count,
+                macrosCount = _state.Profile.Macros.Count,
+            });
         }
         catch (Exception error)
         {
@@ -470,6 +523,7 @@ public partial class Tsg809View : UserControl
             _state = null;
             _loadError = error.Message;
             _busy = Busy.None;
+            _context.Log.Error("加载本地配置失败", error, new { dataDirectory });
             RenderAll();
             _context.Notify($"读取本地配置失败：{error.Message}", NotificationLevel.Error);
             return;
@@ -509,17 +563,33 @@ public partial class Tsg809View : UserControl
             {
                 _device = TsgHardware.CreateDisconnectedStatus(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
                 _deviceError = null;
+                _context.Log.Info("刷新设备状态：未检测到 TSG809 鼠标", new
+                {
+                    connected = false,
+                    deviceCount = devices.Count,
+                    deviceError = _deviceError,
+                });
             }
             else
             {
                 _device = await _service.RefreshDeviceAsync(_selectedDeviceId);
                 _deviceError = null;
+                var data = DescribeStatusData(_device);
+                data["deviceCount"] = devices.Count;
+                data["deviceError"] = _deviceError;
+                _context.Log.Info("刷新设备状态", data);
             }
         }
         catch (Exception error)
         {
             _device = TsgHardware.CreateDisconnectedStatus(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
             _deviceError = error.Message;
+            _context.Log.Warn("刷新设备状态失败", new
+            {
+                deviceId = _selectedDeviceId,
+                deviceError = _deviceError,
+                notifyOnError,
+            }, error);
             if (notifyOnError)
             {
                 _context.Notify($"刷新设备失败：{error.Message}", NotificationLevel.Error);
@@ -551,10 +621,20 @@ public partial class Tsg809View : UserControl
         try
         {
             _deviceBaseline = await _service.ReadDeviceProfileAsync(_selectedDeviceId);
+            var data = DescribeConfigData(_deviceBaseline.Config);
+            data["deviceId"] = _selectedDeviceId;
+            data["bindingsCount"] = _deviceBaseline.Bindings.Count;
+            data["macrosCount"] = _deviceBaseline.Macros.Count;
+            _context.Log.Info("读取设备配置基线", data);
             return true;
         }
-        catch
+        catch (Exception error)
         {
+            _context.Log.Warn("读取设备配置基线失败", new
+            {
+                deviceId = _selectedDeviceId,
+                model = Model.ToModelString(),
+            }, error);
             return false;
         }
     }
@@ -708,6 +788,11 @@ public partial class Tsg809View : UserControl
             _selectedMacroId = next.Macros.FirstOrDefault()?.Id;
             _capturingKeys = false;
             Revalidate();
+            var readData = DescribeConfigData(next.Config);
+            readData["deviceId"] = _selectedDeviceId;
+            readData["bindingsCount"] = next.Bindings.Count;
+            readData["macrosCount"] = next.Macros.Count;
+            _context.Log.Info("从鼠标读取配置", readData);
 
             // 读取结果直接作为本地草稿保存，避免后续自动暂存把旧草稿又写回去。
             CancelPendingSave();
@@ -723,6 +808,11 @@ public partial class Tsg809View : UserControl
         }
         catch (Exception error)
         {
+            _context.Log.Error("从鼠标读取配置失败", error, new
+            {
+                deviceId = _selectedDeviceId,
+                code = (error as Tsg809Exception)?.Code,
+            });
             SetResult(ResultKind.Error, "读取失败", error.Message);
             _context.Notify($"读取失败：{error.Message}", NotificationLevel.Error);
             await RefreshDeviceCoreAsync(notifyOnError: false, refreshBaseline: false);
@@ -777,7 +867,24 @@ public partial class Tsg809View : UserControl
         var snapshot = Profile.Clone();
         try
         {
+            var configCommand = TsgProtocol.BuildConfigWriteCommand(snapshot.Config);
+            var writeData = DescribeConfigData(snapshot.Config);
+            writeData["deviceId"] = _selectedDeviceId;
+            writeData["payloadHex"] = Convert.ToHexString(configCommand.Payload);
+            writeData["sleepByte"] = (int)configCommand.Payload[52];
+            writeData["wakeByte"] = (int)configCommand.Payload[54];
+            writeData["bindingsCount"] = snapshot.Bindings.Count;
+            writeData["macrosCount"] = snapshot.Macros.Count;
+            _context.Log.Info("开始写入鼠标配置", writeData);
+
             var result = await _service.ApplyProfileAsync(snapshot, _selectedDeviceId);
+            _context.Log.Info("写入鼠标成功（读回校验通过）", new
+            {
+                deviceId = _selectedDeviceId,
+                commandCount = result.CommandCount,
+                verified = result.Verified,
+                message = result.Message,
+            });
 
             // 主进程在应用成功后会把该配置同步到本地存储，重新读取以拿到规范化后的结果。
             MouseState persisted;
@@ -816,6 +923,13 @@ public partial class Tsg809View : UserControl
                     : error.Message.Contains("本地配置保存失败", StringComparison.Ordinal)
                         ? "已写入，本地保存失败"
                         : "写入失败";
+            _context.Log.Error("写入鼠标配置失败", error, new
+            {
+                deviceId = _selectedDeviceId,
+                code,
+                title,
+                message = error.Message,
+            });
             SetResult(ResultKind.Error, title, error.Message, code);
             _context.Notify($"写入失败：{error.Message}", NotificationLevel.Error);
         }
@@ -896,9 +1010,20 @@ public partial class Tsg809View : UserControl
 
         _busy = Busy.Restore;
         RenderAll();
+        var restoreData = DescribeConfigData(restoreProfile.Config);
+        restoreData["deviceId"] = _selectedDeviceId;
+        restoreData["bindingsCount"] = restoreProfile.Bindings.Count;
+        restoreData["macrosCount"] = restoreProfile.Macros.Count;
         try
         {
+            _context.Log.Info("开始恢复设备基线", restoreData);
             var result = await _service.RestoreBaselineAsync(restoreProfile, _selectedDeviceId);
+            var successData = DescribeConfigData(restoreProfile.Config);
+            successData["deviceId"] = _selectedDeviceId;
+            successData["commandCount"] = result.CommandCount;
+            successData["verified"] = result.Verified;
+            successData["message"] = result.Message;
+            _context.Log.Info("设备基线恢复成功", successData);
             // 设备现在保存的是基线配置/按键 + 当前最新宏，同步基线以保持“已修改”标记准确。
             _deviceBaseline = restoreProfile.Clone();
             SetResult(ResultKind.Success, "设备基线已恢复", result.Message);
@@ -907,6 +1032,11 @@ public partial class Tsg809View : UserControl
         catch (Exception error)
         {
             var code = (error as Tsg809Exception)?.Code;
+            var errorData = DescribeConfigData(restoreProfile.Config);
+            errorData["deviceId"] = _selectedDeviceId;
+            errorData["code"] = code;
+            errorData["message"] = error.Message;
+            _context.Log.Error("恢复设备基线失败", error, errorData);
             SetResult(ResultKind.Error, "恢复基线失败", error.Message, code);
             _context.Notify($"恢复基线失败：{error.Message}", NotificationLevel.Error);
         }

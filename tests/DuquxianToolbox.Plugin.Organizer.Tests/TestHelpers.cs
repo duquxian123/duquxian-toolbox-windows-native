@@ -83,6 +83,8 @@ public sealed class TestToolContext : IToolContext
 
     public List<(string Message, NotificationLevel Level)> Notifications { get; } = new();
 
+    public IToolLogger Log { get; } = NullToolLogger.Instance;
+
     public string GetSetting(string key, string defaultValue = "") =>
         _settings.TryGetValue(key, out string? value) ? value : defaultValue;
 

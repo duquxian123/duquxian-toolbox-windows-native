@@ -19,6 +19,9 @@ public partial class MainWindow : Window
 
     private readonly SettingsService _settings;
     private readonly ThemeService _theme;
+    private readonly ToolboxLogger _logger;
+    private readonly CancellationTokenSource _backgroundCts = new();
+    private readonly List<Task> _backgroundTasks = new();
     private readonly DispatcherTimer _snackbarTimer;
     private readonly List<NavEntry> _navEntries = new();
     private readonly Dictionary<string, FrameworkElement> _pageCache = new(StringComparer.OrdinalIgnoreCase);
@@ -31,10 +34,11 @@ public partial class MainWindow : Window
     private bool _exitRequested;
     private bool _initializing = true;
 
-    public MainWindow(SettingsService settings, ThemeService theme)
+    public MainWindow(SettingsService settings, ThemeService theme, ToolboxLogger logger)
     {
         _settings = settings;
         _theme = theme;
+        _logger = logger;
 
         InitializeComponent();
 
@@ -85,6 +89,23 @@ public partial class MainWindow : Window
         var pluginsDirectory = Path.Combine(AppContext.BaseDirectory, "Plugins");
         _loadResult = new ToolLoader(pluginsDirectory).Load();
 
+        var appLog = _logger.ForScope("app");
+        foreach (var error in _loadResult.Errors)
+        {
+            appLog.Warn($"工具加载失败：{error}");
+        }
+
+        if (_loadResult.Tools.Count > 0)
+        {
+            appLog.Info(
+                $"已加载 {_loadResult.Tools.Count} 个工具",
+                new
+                {
+                    count = _loadResult.Tools.Count,
+                    tools = _loadResult.Tools.Select(r => new { id = r.Module.Id, title = r.Module.Title, isPlugin = r.IsPlugin }),
+                });
+        }
+
         // 所有工具平铺在侧边栏，按 Order 排好序；没有首页，启动后直接进入第一个工具
         foreach (var registration in _loadResult.Tools)
         {
@@ -95,9 +116,35 @@ public partial class MainWindow : Window
                 Key = registration.Module.Id,
                 Tool = registration,
             });
+
+            if (registration.Module is IToolBackgroundProbe probe)
+            {
+                StartBackgroundProbe(registration, probe);
+            }
         }
 
         NavList.ItemsSource = _navEntries;
+    }
+
+    /// <summary>为需要后台采样（实现 <see cref="IToolBackgroundProbe"/>）的工具启动随程序运行的后台任务，关闭窗口时统一取消。</summary>
+    private void StartBackgroundProbe(ToolRegistration registration, IToolBackgroundProbe probe)
+    {
+        var probeContext = new ToolContext(registration.Module.Id, _settings, Notify, _logger);
+        _backgroundTasks.Add(Task.Run(async () =>
+        {
+            try
+            {
+                await probe.RunAsync(probeContext, _backgroundCts.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                // 窗口关闭或程序退出时的正常取消
+            }
+            catch (Exception ex)
+            {
+                probeContext.Log.Error("后台任务异常退出", ex);
+            }
+        }));
     }
 
     private void OnLoaded(object sender, RoutedEventArgs e)
@@ -186,6 +233,7 @@ public partial class MainWindow : Window
         _settingsView = new SettingsView
         {
             ShowError = message => Notify(message, NotificationLevel.Error),
+            Logger = _logger,
         };
 
         var grid = new Grid();
@@ -246,11 +294,12 @@ public partial class MainWindow : Window
         FrameworkElement content;
         try
         {
-            var context = new ToolContext(registration.Module.Id, _settings, Notify);
+            var context = new ToolContext(registration.Module.Id, _settings, Notify, _logger);
             content = registration.Module.CreateView(context);
         }
         catch (Exception ex)
         {
+            _logger.ForScope(registration.Module.Id).Error($"打开工具「{registration.Module.Title}」失败", ex);
             content = BuildErrorContent(registration, ex);
         }
 
@@ -311,6 +360,15 @@ public partial class MainWindow : Window
         {
             Dispatcher.BeginInvoke(() => Notify(message, level));
             return;
+        }
+
+        if (level == NotificationLevel.Warning)
+        {
+            _logger.ForScope("ui").Warn(message);
+        }
+        else if (level == NotificationLevel.Error)
+        {
+            _logger.ForScope("ui").Error(message);
         }
 
         var (glyph, brushKey) = level switch
@@ -479,6 +537,18 @@ public partial class MainWindow : Window
 
     private void OnClosed(object? sender, EventArgs e)
     {
+        // 通知后台采样任务停止，但不等待它们结束，避免关窗/退出被卡住
+        try
+        {
+            _backgroundCts.Cancel();
+        }
+        catch
+        {
+            // 取消失败不影响正常退出
+        }
+
+        _backgroundCts.Dispose();
+
         _theme.ThemeChanged -= OnThemeChanged;
         Microsoft.Win32.SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
         if (Application.Current is { } app)
@@ -488,6 +558,7 @@ public partial class MainWindow : Window
 
         _trayIcon?.Dispose();
         _trayIcon = null;
+        _logger.ForScope("app").Info("主窗口已关闭");
         _settings.Save();
     }
 }

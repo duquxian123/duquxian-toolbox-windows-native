@@ -19,6 +19,9 @@ public interface IToolContext
 
     /// <summary>在窗口底部显示一条短暂的消息提示。</summary>
     void Notify(string message, NotificationLevel level = NotificationLevel.Info);
+
+    /// <summary>此工具的日志入口，写入工具箱的统一日志。写日志失败不会影响正常功能。</summary>
+    IToolLogger Log { get; }
 }
 
 /// <summary>消息提示的级别，决定提示条的颜色与图标。</summary>

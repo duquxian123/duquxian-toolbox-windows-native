@@ -50,11 +50,13 @@ public sealed class OrganizerController
 
         if (string.IsNullOrEmpty(chosenPath))
         {
+            _context.Log.Info("取消选择文件夹", new { kind });
             return null;
         }
 
         string normalized = _approved.Allow(chosenPath);
         _context.SetSetting(kind == "source" ? SettingLastSourceDir : SettingLastOutputDir, normalized);
+        _context.Log.Info("选择文件夹", new { kind, path = normalized });
         return normalized;
     }
 
@@ -75,12 +77,26 @@ public sealed class OrganizerController
             _previews.Clear();
         }
 
+        _context.Log.Info("扫描整理预览", new { sourceDir = approvedSource, outputDir = approvedOutput });
+
         cancellationToken.ThrowIfCancellationRequested();
         OrganizerPlanSnapshot snapshot = OrganizerCore.BuildPlanSnapshot(approvedSource, approvedOutput, progress, cancellationToken);
+        OrganizerPlan plan;
         lock (_gate)
         {
-            return _previews.Create(snapshot);
+            plan = _previews.Create(snapshot);
         }
+
+        _context.Log.Info("扫描整理预览完成", new
+        {
+            sourceDir = approvedSource,
+            outputDir = approvedOutput,
+            total = plan.Items.Count,
+            skippedNonMedia = plan.SkippedNonMedia,
+            years = plan.Items.Select(item => item.Year).Distinct(StringComparer.Ordinal).Count(),
+            fileTimeCount = plan.Items.Count(item => item.TimeSource == OrganizerTimeSource.File),
+        });
+        return plan;
     }
 
     /// <summary>取消尚未执行的预览凭证（忽略空值，重复取消无副作用）。</summary>
@@ -113,7 +129,34 @@ public sealed class OrganizerController
             snapshot = _previews.Take(id);
         }
 
-        return OrganizerCore.ExecuteSnapshot(snapshot, approvedSource, approvedOutput, progress);
+        _context.Log.Info("执行整理", new { sourceDir = approvedSource, outputDir = approvedOutput });
+
+        OrganizerExecuteResult result = OrganizerCore.ExecuteSnapshot(snapshot, approvedSource, approvedOutput, progress);
+        if (result.Failed.Count == 0)
+        {
+            _context.Log.Info("执行整理完成", new
+            {
+                sourceDir = approvedSource,
+                outputDir = approvedOutput,
+                moved = result.Moved,
+                failed = 0,
+                skippedNonMedia = result.SkippedNonMedia,
+            });
+        }
+        else
+        {
+            _context.Log.Warn("执行整理完成，部分文件未移动", new
+            {
+                sourceDir = approvedSource,
+                outputDir = approvedOutput,
+                moved = result.Moved,
+                failed = result.Failed.Count,
+                skippedNonMedia = result.SkippedNonMedia,
+                failureSamples = result.Failed.Take(5).Select(failure => new { failure.FileName, failure.Error }).ToArray(),
+            });
+        }
+
+        return result;
     }
 
     public void Stop()

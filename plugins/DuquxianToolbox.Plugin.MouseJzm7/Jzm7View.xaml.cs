@@ -79,13 +79,14 @@ public partial class Jzm7View : UserControl
         _isViewLoaded = true;
         try
         {
-            _service = await Task.Run(() => MouseJzm7Service.CreateAsync(_context.DataDirectory));
+            _service = await Task.Run(() => MouseJzm7Service.CreateAsync(_context.DataDirectory, log: _context.Log));
             _state = _service.GetState();
             _savedState = _state.Clone();
             _loadError = null;
         }
         catch (Exception error)
         {
+            _context.Log.Error("加载 JZM7 配置失败", error);
             if (!_isViewLoaded)
             {
                 return;
@@ -397,6 +398,7 @@ public partial class Jzm7View : UserControl
         }
         catch (Exception error)
         {
+            _context.Log.Error("刷新 JZM7 设备失败", error, new { deviceId = _selectedDeviceId });
             result = new DeviceRefreshResult(DeviceStatus.CreateDisconnected(), _devices, error.Message);
         }
 
@@ -532,6 +534,7 @@ public partial class Jzm7View : UserControl
         }
         catch (Exception error)
         {
+            _context.Log.Error("切换 JZM7 当前预设失败", error, new { profileId = id });
             _lastResult = (error.Message, NotificationLevel.Error);
             _context.Notify(error.Message, NotificationLevel.Error);
         }
@@ -1152,6 +1155,7 @@ public partial class Jzm7View : UserControl
             var macro = current.Macros.FirstOrDefault(item => item.Id == currentBinding.MacroId) ?? current.Macros.FirstOrDefault();
             if (macro == null)
             {
+                _context.Log.Warn("选择宏绑定失败：还没有宏", new { profileId = current.Id, button = id });
                 _context.Notify("还没有宏，请先新建", NotificationLevel.Warning);
                 RenderAll();
                 return;
@@ -1977,6 +1981,7 @@ public partial class Jzm7View : UserControl
         if (macro.Steps.Count >= 500)
         {
             _addStepError = "最多 500 步";
+            _context.Log.Warn("添加宏步骤校验失败", new { profileId = profile.Id, macroId, reason = _addStepError });
             RenderAll();
             return;
         }
@@ -1985,6 +1990,7 @@ public partial class Jzm7View : UserControl
         if (label.Length == 0)
         {
             _addStepError = "请填写按键名";
+            _context.Log.Warn("添加宏步骤校验失败", new { profileId = profile.Id, macroId, reason = _addStepError });
             RenderAll();
             return;
         }
@@ -1993,6 +1999,7 @@ public partial class Jzm7View : UserControl
         if (keyCode == 0 || !KeyboardMap.IsSupportedMacroKey(keyCode))
         {
             _addStepError = $"无法识别按键「{label}」";
+            _context.Log.Warn("添加宏步骤校验失败", new { profileId = profile.Id, macroId, reason = _addStepError, label });
             RenderAll();
             return;
         }
@@ -2000,6 +2007,7 @@ public partial class Jzm7View : UserControl
         if (!int.TryParse((_addStepDelay ?? "").Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var delay) || delay < 0 || delay > 60000)
         {
             _addStepError = "延迟需为 0–60000 ms";
+            _context.Log.Warn("添加宏步骤校验失败", new { profileId = profile.Id, macroId, reason = _addStepError, label });
             RenderAll();
             return;
         }
@@ -2256,6 +2264,7 @@ public partial class Jzm7View : UserControl
 
         if (_state.MacrosCount() >= 100)
         {
+            _context.Log.Warn("新建宏失败：宏数量已达上限", new { profileId });
             _context.Notify("最多 100 个宏", NotificationLevel.Warning);
             return;
         }
@@ -2290,6 +2299,7 @@ public partial class Jzm7View : UserControl
         }
         catch (Exception error)
         {
+            _context.Log.Error("保存 JZM7 宏配置失败", error, new { profileId, macroId = macro.Id });
             _savedState = ProfileState.RestoreSavedProfileIfUnchanged(_savedState, savedProfileWithMacro, savedProfile);
             _lastResult = (error.Message, NotificationLevel.Error);
             _context.Notify(error.Message, NotificationLevel.Error);
@@ -2386,6 +2396,7 @@ public partial class Jzm7View : UserControl
         var errors = Jzm7Protocol.ValidateProfileForApply(profile);
         if (errors.Count > 0)
         {
+            _context.Log.Warn("JZM7 配置校验未通过，无法应用", new { profileId = profile.Id, profileName = profile.Name, errors });
             _lastResult = (string.Join("\n", errors), NotificationLevel.Error);
             RenderAll();
             return;
@@ -2423,10 +2434,24 @@ public partial class Jzm7View : UserControl
             var result = await _service.ApplyProfileAsync(appliedProfile);
             _savedState = ProfileState.MarkProfileApplied(_savedState, appliedProfile);
             _lastResult = (result.Message, NotificationLevel.Success);
+            _context.Log.Info("应用 JZM7 配置成功", new
+            {
+                profileId = appliedProfile.Id,
+                profileName = appliedProfile.Name,
+                device = _device.Product,
+                commandCount = result.CommandCount,
+                message = result.Message,
+            });
             _context.Notify(_lastResult.Value.Message, NotificationLevel.Success);
         }
         catch (Exception error)
         {
+            _context.Log.Error("应用 JZM7 配置失败", error, new
+            {
+                profileId = appliedProfile.Id,
+                profileName = appliedProfile.Name,
+                device = _device.Product,
+            });
             _lastResult = (error.Message, NotificationLevel.Error);
             _context.Notify(error.Message, NotificationLevel.Error);
         }

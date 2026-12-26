@@ -74,6 +74,10 @@ public sealed class Tsg809HidSession : ITsg809SessionOperations
     private readonly object _handlesLock = new();
     private readonly HashSet<ITsg809HidHandle> _activeHandles = [];
 
+    // 同一进程里可能同时有界面服务和后台采样服务访问同一个鼠标：全局串行化 HID 操作，
+    // 避免两个句柄同时收发导致“读取电量超时”等互相干扰。测试里的假设备也会被串行化，不影响正确性。
+    private static readonly SemaphoreSlim DeviceGate = new(1, 1);
+
     public Tsg809HidSession(ITsg809DeviceBackend? backend = null, Tsg809SessionOptions? options = null)
     {
         _backend = backend ?? new HidDeviceBackend();
@@ -167,34 +171,42 @@ public sealed class Tsg809HidSession : ITsg809SessionOperations
         bool requireWritable,
         Func<MouseDeviceCandidate, ITsg809HidHandle, Task<T>> callback)
     {
-        var (raw, candidate) = await ResolveDeviceAsync(id).ConfigureAwait(false);
-        if (requireWritable && candidate.Model == Tsg809Model.Unknown)
-        {
-            throw new Tsg809Exception("TSG809 型号未知，仅允许读取，已拒绝写入");
-        }
-
-        ITsg809HidHandle handle;
+        await DeviceGate.WaitAsync().ConfigureAwait(false);
         try
         {
-            handle = await OpenHandleAsync(raw.Path).ConfigureAwait(false);
-        }
-        catch (Exception error)
-        {
-            throw new Tsg809Exception($"无法打开 TSG809 厂商通道。请先关闭原厂驱动后重试：{error.Message}", inner: error);
-        }
+            var (raw, candidate) = await ResolveDeviceAsync(id).ConfigureAwait(false);
+            if (requireWritable && candidate.Model == Tsg809Model.Unknown)
+            {
+                throw new Tsg809Exception("TSG809 型号未知，仅允许读取，已拒绝写入");
+            }
 
-        lock (_handlesLock)
-        {
-            _activeHandles.Add(handle);
-        }
+            ITsg809HidHandle handle;
+            try
+            {
+                handle = await OpenHandleAsync(raw.Path).ConfigureAwait(false);
+            }
+            catch (Exception error)
+            {
+                throw new Tsg809Exception($"无法打开 TSG809 厂商通道。请先关闭原厂驱动后重试：{error.Message}", inner: error);
+            }
 
-        try
-        {
-            return await callback(candidate, handle).ConfigureAwait(false);
+            lock (_handlesLock)
+            {
+                _activeHandles.Add(handle);
+            }
+
+            try
+            {
+                return await callback(candidate, handle).ConfigureAwait(false);
+            }
+            finally
+            {
+                await CloseHandleAsync(handle).ConfigureAwait(false);
+            }
         }
         finally
         {
-            await CloseHandleAsync(handle).ConfigureAwait(false);
+            DeviceGate.Release();
         }
     }
 

@@ -182,10 +182,13 @@ public sealed class Tsg809Service
         return result;
     }
 
+    /// <summary>只关闭所有活动 HID 句柄，不把本地配置写回磁盘（供后台只读采样退出时使用，避免旧内存状态覆盖最新配置）。</summary>
+    public Task CloseSessionAsync() => _session.CloseAllAsync();
+
     /// <summary>关闭所有活动 HID 句柄并落盘本地配置（对应原版 stop）。</summary>
     public async Task CloseAsync()
     {
-        await _session.CloseAllAsync().ConfigureAwait(false);
+        await CloseSessionAsync().ConfigureAwait(false);
         await _store.FlushAsync().ConfigureAwait(false);
     }
 }

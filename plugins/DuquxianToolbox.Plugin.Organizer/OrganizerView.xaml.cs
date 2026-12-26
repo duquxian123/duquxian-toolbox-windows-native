@@ -342,6 +342,7 @@ public partial class OrganizerView : UserControl
         }
         catch (Exception ex)
         {
+            _context.Log.Error("选择文件夹失败", ex, new { kind, path = current });
             ShowError(ex);
             UpdatePhase();
             return;
@@ -349,6 +350,7 @@ public partial class OrganizerView : UserControl
 
         if (accepted != true)
         {
+            _context.Log.Info("取消选择文件夹", new { kind });
             return;
         }
 
@@ -364,6 +366,7 @@ public partial class OrganizerView : UserControl
         }
         catch (Exception ex)
         {
+            _context.Log.Error("登记所选文件夹失败", ex, new { kind, path = chosenPath });
             ShowError(ex);
             UpdatePhase();
             return;
@@ -505,6 +508,7 @@ public partial class OrganizerView : UserControl
             OrganizerPlan plan = await Task.Run(() => _controller.Scan(source, output, progress, cts.Token));
             if (cts.IsCancellationRequested)
             {
+                _context.Log.Info("扫描已取消", new { sourceDir = source, outputDir = output });
                 _phase = ViewPhase.Idle;
                 UpdatePhase();
                 return;
@@ -525,12 +529,22 @@ public partial class OrganizerView : UserControl
         }
         catch (OperationCanceledException)
         {
+            _context.Log.Info("扫描已取消", new { sourceDir = source, outputDir = output });
             _phase = ViewPhase.Idle;
             _context.Notify("已取消扫描", NotificationLevel.Info);
             UpdatePhase();
         }
         catch (Exception ex)
         {
+            if (ex is OrganizerException)
+            {
+                _context.Log.Warn("扫描整理预览失败", new { sourceDir = source, outputDir = output }, ex);
+            }
+            else
+            {
+                _context.Log.Error("扫描整理预览失败", ex, new { sourceDir = source, outputDir = output });
+            }
+
             _phase = ViewPhase.Idle;
             ShowError(ex);
             UpdatePhase();
@@ -781,9 +795,11 @@ public partial class OrganizerView : UserControl
         var progress = new Progress<OrganizerProgress>(OnExecuteProgress);
         string source = _sourceDir;
         string output = _outputDir;
+        bool executed = false;
         try
         {
             OrganizerExecuteResult result = await Task.Run(() => _controller.Execute(previewId, source, output, progress));
+            executed = true;
             _previewId = null;
             _plan = null;
             _allRows = new List<OrganizerPlanRow>();
@@ -805,6 +821,15 @@ public partial class OrganizerView : UserControl
         }
         catch (Exception ex)
         {
+            if (executed)
+            {
+                _context.Log.Error("整理结果展示失败", ex, new { sourceDir = source, outputDir = output });
+            }
+            else
+            {
+                _context.Log.Error("执行整理失败", ex, new { sourceDir = source, outputDir = output });
+            }
+
             // 执行失败后凭证也已失效，回到初始状态等待重新扫描
             CancelPendingPreview();
             _plan = null;
@@ -887,6 +912,7 @@ public partial class OrganizerView : UserControl
         {
             if (!Directory.Exists(_outputDir))
             {
+                _context.Log.Warn("打开输出文件夹失败：文件夹不存在", new { path = _outputDir });
                 _context.Notify("输出文件夹不存在", NotificationLevel.Warning);
                 return;
             }
@@ -895,6 +921,7 @@ public partial class OrganizerView : UserControl
         }
         catch (Exception ex)
         {
+            _context.Log.Error("打开输出文件夹失败", ex, new { path = _outputDir });
             _context.Notify(ex.Message, NotificationLevel.Error);
         }
     }

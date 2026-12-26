@@ -33,6 +33,8 @@ public class ViewSmokeTests
         public void Notify(string message, NotificationLevel level = NotificationLevel.Info)
         {
         }
+
+        public IToolLogger Log { get; } = NullToolLogger.Instance;
     }
 
     private static void RunOnSta(Action action)

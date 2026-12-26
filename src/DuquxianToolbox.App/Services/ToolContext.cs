@@ -10,17 +10,20 @@ internal sealed class ToolContext : IToolContext
     private readonly SettingsService _settings;
     private readonly Action<string, NotificationLevel> _notify;
 
-    public ToolContext(string toolId, SettingsService settings, Action<string, NotificationLevel> notify)
+    public ToolContext(string toolId, SettingsService settings, Action<string, NotificationLevel> notify, IToolLogger logger)
     {
         ToolId = toolId;
         _settings = settings;
         _notify = notify;
+        Log = logger.ForScope(toolId);
         DataDirectory = settings.GetToolDataDirectory(toolId);
     }
 
     public string ToolId { get; }
 
     public string DataDirectory { get; }
+
+    public IToolLogger Log { get; }
 
     public string GetSetting(string key, string defaultValue = "")
         => _settings.GetToolSetting(ToolId, key, defaultValue);
