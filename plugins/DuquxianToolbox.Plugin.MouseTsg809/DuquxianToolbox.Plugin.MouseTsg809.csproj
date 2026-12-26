@@ -8,7 +8,7 @@
     <LangVersion>latest</LangVersion>
     <RootNamespace>DuquxianToolbox.Plugin.MouseTsg809</RootNamespace>
     <AssemblyName>DuquxianToolbox.Plugin.MouseTsg809</AssemblyName>
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
   </PropertyGroup>
 
   <ItemGroup>

@@ -8,7 +8,7 @@
     <LangVersion>latest</LangVersion>
     <RootNamespace>DuquxianToolbox.Plugin.Organizer</RootNamespace>
     <AssemblyName>DuquxianToolbox.Plugin.Organizer</AssemblyName>
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
     <SatelliteResourceLanguages>zh-Hans</SatelliteResourceLanguages>
   </PropertyGroup>
 

@@ -180,22 +180,44 @@ public partial class Tsg809View
             DeviceSubtitleText.Text = _deviceError is not null ? "读取设备状态失败" : "未连接 · 连接接收器或数据线";
         }
 
-        // 连接后的状态芯片：只保留电量与固件
-        DeviceStatsPanel.Visibility = connected ? Visibility.Visible : Visibility.Collapsed;
+        // 状态区：电量圆环常显（未连接 / 读不到电量时显示灰色空环与 “--”）；
+        // 固件与“充电中”提示仅连接后显示。
+        DeviceStatsPanel.Visibility = Visibility.Visible;
         DeviceStatsPanel.Children.Clear();
-        if (connected)
+
+        var ring = new BatteryRing { VerticalAlignment = VerticalAlignment.Center };
+        ring.Update(connected ? _device.Battery : null, connected ? _device.Charging : null);
+
+        var side = new StackPanel
         {
-            if (_device.Battery is int battery)
+            VerticalAlignment = VerticalAlignment.Center,
+            HorizontalAlignment = HorizontalAlignment.Left,
+        };
+        var hasCharging = connected && _device.Charging == true;
+        var hasFirmware = connected && !string.IsNullOrEmpty(_device.Firmware);
+        if (hasCharging)
+        {
+            var chargingBlock = TsgUi.Text("充电中", 12, "SuccessTextBrush", FontWeights.SemiBold);
+            if (hasFirmware)
             {
-                var value = _device.Charging == true ? $"{battery}% · 充电中" : $"{battery}%";
-                var low = battery <= 20 && _device.Charging != true;
-                DeviceStatsPanel.Children.Add(MakeStatChip("电量", value, low ? "WarningTextBrush" : "TextPrimaryBrush"));
+                chargingBlock.Margin = new Thickness(0, 0, 0, 4);
             }
 
-            if (!string.IsNullOrEmpty(_device.Firmware))
-            {
-                DeviceStatsPanel.Children.Add(MakeStatChip("固件", _device.Firmware!, "TextPrimaryBrush"));
-            }
+            side.Children.Add(chargingBlock);
+        }
+
+        if (hasFirmware)
+        {
+            var firmwareChip = MakeStatChip("固件", _device.Firmware!, "TextPrimaryBrush");
+            firmwareChip.HorizontalAlignment = HorizontalAlignment.Left;
+            side.Children.Add(firmwareChip);
+        }
+
+        DeviceStatsPanel.Children.Add(ring);
+        if (side.Children.Count > 0)
+        {
+            ring.Margin = new Thickness(0, 0, 12, 0);
+            DeviceStatsPanel.Children.Add(side);
         }
 
         // 多设备选择

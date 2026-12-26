@@ -361,7 +361,7 @@
                                     <TextBlock x:Name="DeviceSubtitleText" Style="{StaticResource CaptionTextStyle}" Margin="0,5,0,0" TextWrapping="Wrap"
                                                Text="正在检测…" />
 
-                                    <!-- 连接后的状态芯片（固件 / 电量） -->
+                                    <!-- 状态区：电量圆环（未连接时为灰色空环）+ 固件 / 充电中 -->
                                     <WrapPanel x:Name="DeviceStatsPanel" Margin="0,10,0,0" Visibility="Collapsed" />
 
                                     <!-- 多个设备时的选择 -->
