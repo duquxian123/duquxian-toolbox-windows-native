@@ -288,13 +288,136 @@
 
     <Grid>
         <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
+        <!-- ============================ 固定顶部设备状态与分区 ============================ -->
+        <StackPanel x:Name="MainRoot" Grid.Row="0" Visibility="Collapsed">
+
+            <!-- ==================== 设备状态卡 ==================== -->
+            <Border Style="{StaticResource CardBorderStyle}" Padding="18,16,18,16">
+                <StackPanel>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" MaxWidth="260" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <Border x:Name="DeviceBadge" Width="58" Height="58" CornerRadius="17" VerticalAlignment="Top"
+                                Background="{DynamicResource ControlBackgroundBrush}"
+                                BorderBrush="{DynamicResource ControlStrokeBrush}" BorderThickness="1">
+                            <TextBlock x:Name="DeviceBadgeGlyph" Text="&#xE962;" FontFamily="{StaticResource IconFontFamily}"
+                                       FontSize="25" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                       Foreground="{DynamicResource TextTertiaryBrush}" />
+                        </Border>
+
+                        <StackPanel Grid.Column="1" Margin="14,0,14,0">
+                            <WrapPanel>
+                                <TextBlock x:Name="DeviceNameText" Text="TSG809" FontSize="16.5" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                                <Border x:Name="ConnectionBadge" CornerRadius="10" Padding="9,2,9,3" Margin="10,0,0,0" VerticalAlignment="Center"
+                                        Background="{DynamicResource ControlBackgroundBrush}">
+                                    <TextBlock x:Name="ConnectionBadgeText" Text="未连接" FontSize="11.5" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource TextTertiaryBrush}" />
+                                </Border>
+                                <Border x:Name="ReadOnlyBadge" CornerRadius="10" Padding="7,3,7,3" Margin="6,0,0,0" VerticalAlignment="Center"
+                                        Background="{DynamicResource ControlBackgroundBrush}" Visibility="Collapsed"
+                                        ToolTip="型号未识别，仅可查看，已禁用读取与写入" ToolTipService.ShowOnDisabled="True">
+                                    <TextBlock Text="&#xE72E;" FontFamily="{StaticResource IconFontFamily}" FontSize="11"
+                                               Foreground="{DynamicResource WarningTextBrush}" VerticalAlignment="Center" />
+                                </Border>
+                            </WrapPanel>
+                            <TextBlock x:Name="DeviceSubtitleText" Style="{StaticResource CaptionTextStyle}" Margin="0,5,0,0" TextWrapping="Wrap"
+                                       Text="正在检测…" />
+
+                            <!-- 状态区：电量圆环（未连接时为灰色空环）+ 固件 / 充电中 -->
+                            <WrapPanel x:Name="DeviceStatsPanel" Margin="0,10,0,0" Visibility="Collapsed" />
+                        </StackPanel>
+
+                        <!-- 操作区：状态提示 + 读取 / 恢复基准 / 写入设备 / 刷新 -->
+                        <StackPanel Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="12,0,0,0">
+                            <StackPanel Margin="0,0,0,8">
+                                <TextBlock x:Name="BarHeadline" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap"
+                                           Foreground="{DynamicResource TextSecondaryBrush}" Text="正在读取本机草稿…" />
+                                <TextBlock x:Name="BarDetail" Style="{StaticResource CaptionTextStyle}" TextWrapping="NoWrap"
+                                           TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
+                            </StackPanel>
+
+                            <WrapPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                <Button x:Name="ReadBarButton" Content="连接 / 读取" Style="{StaticResource SecondaryButtonStyle}"
+                                        MinWidth="104" Margin="0,0,0,6" IsEnabled="False" VerticalAlignment="Center" Click="ReadDevice_Click" ToolTip="连接鼠标并读取配置" />
+                                <Button x:Name="RevertBaselineButton" Content="恢复基准" Style="{StaticResource SecondaryButtonStyle}"
+                                        MinWidth="98" Margin="8,0,0,6" IsEnabled="False" VerticalAlignment="Center" Click="RevertBaseline_Click"
+                                        ToolTip="放弃尚未写入设备的改动，把配置与按键恢复为读取设备时的基线（宏保留当前本地内容）" />
+                                <Button x:Name="ApplyBarButton" Content="写入设备" Style="{StaticResource SecondaryButtonStyle}"
+                                        MinWidth="128" Margin="8,0,0,6" IsEnabled="False" VerticalAlignment="Center" Click="ApplyToDevice_Click"
+                                        ToolTip="把当前配置写入鼠标，并在写入后读回校验；失败时自动回滚" />
+                                <Button x:Name="RefreshDevicesButton" Content="刷新" Style="{StaticResource SecondaryButtonStyle}"
+                                        MinWidth="64" Margin="8,0,0,6" VerticalAlignment="Center" Click="RefreshDevices_Click" ToolTip="重新扫描并连接鼠标" />
+                            </WrapPanel>
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- 多个设备时的选择 -->
+                    <StackPanel x:Name="DevicePickerSection" Margin="0,10,0,0" Visibility="Collapsed">
+                        <TextBlock Text="检测到多个设备，请选择：" Style="{StaticResource CaptionTextStyle}" />
+                        <ComboBox x:Name="DevicePicker" Width="360" HorizontalAlignment="Left" Margin="0,6,0,0"
+                                  SelectionChanged="DevicePicker_SelectionChanged" />
+                    </StackPanel>
+
+                    <Border x:Name="DeviceBannerRow" CornerRadius="6" Padding="10,8" Margin="0,14,0,0" Visibility="Collapsed">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock x:Name="DeviceBannerGlyph" FontFamily="{StaticResource IconFontFamily}" FontSize="12.5"
+                                       VerticalAlignment="Top" Margin="0,2,8,0" />
+                            <TextBlock x:Name="DeviceBannerText" FontSize="12.5" TextWrapping="Wrap" MaxWidth="700" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </Border>
+
+            <!-- ==================== 分区切换 ==================== -->
+            <WrapPanel Margin="0,14,0,0" Focusable="False">
+                <RadioButton x:Name="TabOverview" Content="概览" Tag="overview" GroupName="TsgTab" IsChecked="True"
+                             Style="{StaticResource PillRadioButtonStyle}" Checked="Tab_Checked" />
+                <RadioButton x:Name="TabConfig" Content="配置" Tag="config" GroupName="TsgTab"
+                             Style="{StaticResource PillRadioButtonStyle}" Checked="Tab_Checked" />
+                <RadioButton x:Name="TabBindings" Content="按键映射" Tag="bindings" GroupName="TsgTab"
+                             Style="{StaticResource PillRadioButtonStyle}" Checked="Tab_Checked" />
+                <RadioButton x:Name="TabMacros" Content="宏" Tag="macros" GroupName="TsgTab"
+                             Style="{StaticResource PillRadioButtonStyle}" Checked="Tab_Checked" />
+            </WrapPanel>
+        </StackPanel>
+
+        <!-- ============================ 操作结果提示 ============================ -->
+        <Border x:Name="ResultBanner" Grid.Row="1" CornerRadius="6" Margin="0,4,0,8" Visibility="Collapsed"
+                Background="{DynamicResource ControlBackgroundBrush}" BorderBrush="{DynamicResource ControlStrokeBrush}" BorderThickness="1">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="4" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Border x:Name="ResultStripe" Grid.Column="0" CornerRadius="4,0,0,4" Background="{DynamicResource AccentBrush}" />
+                <StackPanel Grid.Column="1" Margin="12,9,8,9">
+                    <TextBlock x:Name="ResultTitle" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap"
+                               Foreground="{DynamicResource TextPrimaryBrush}" />
+                    <TextBlock x:Name="ResultMessage" FontSize="12.5" TextWrapping="Wrap" Margin="0,3,0,0" LineHeight="18"
+                               Foreground="{DynamicResource TextSecondaryBrush}" />
+                </StackPanel>
+                <Button x:Name="ResultActionButton" Grid.Column="2" Content="恢复设备基线" Style="{StaticResource SecondaryButtonStyle}"
+                        Padding="12,5" MinHeight="30" Margin="0,0,6,0" VerticalAlignment="Center" Visibility="Collapsed"
+                        Click="RestoreDeviceBaseline_Click" ToolTip="再次把设备配置与按键恢复为读取设备时的基线（宏按本地保存数据重新发送）" />
+                <Button x:Name="ResultCloseButton" Grid.Column="3" Content="&#xE711;" Style="{StaticResource IconButtonStyle}"
+                        VerticalAlignment="Top" Margin="0,6,6,0" ToolTip="关闭提示" Click="ResultClose_Click" />
+            </Grid>
+        </Border>
+
         <!-- ============================ 可滚动内容 ============================ -->
-        <ScrollViewer x:Name="MainScroll" Grid.Row="0" VerticalScrollBarVisibility="Auto"
+        <ScrollViewer x:Name="MainScroll" Grid.Row="2" VerticalScrollBarVisibility="Auto"
                       HorizontalScrollBarVisibility="Disabled" Focusable="False" Padding="0,0,8,0">
             <StackPanel Margin="0,0,2,14">
 
@@ -321,86 +444,8 @@
                     </StackPanel>
                 </Border>
 
-                <!-- 主内容 -->
-                <StackPanel x:Name="MainRoot" Visibility="Collapsed">
-
-                    <!-- ==================== 设备状态卡 ==================== -->
-                    <Border Style="{StaticResource CardBorderStyle}" Padding="18,16,18,16">
-                        <StackPanel>
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-
-                                <Border x:Name="DeviceBadge" Width="58" Height="58" CornerRadius="17" VerticalAlignment="Top"
-                                        Background="{DynamicResource ControlBackgroundBrush}"
-                                        BorderBrush="{DynamicResource ControlStrokeBrush}" BorderThickness="1">
-                                    <TextBlock x:Name="DeviceBadgeGlyph" Text="&#xE962;" FontFamily="{StaticResource IconFontFamily}"
-                                               FontSize="25" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                               Foreground="{DynamicResource TextTertiaryBrush}" />
-                                </Border>
-
-                                <StackPanel Grid.Column="1" Margin="14,0,14,0">
-                                    <WrapPanel>
-                                        <TextBlock x:Name="DeviceNameText" Text="TSG809" FontSize="16.5" FontWeight="SemiBold"
-                                                   Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
-                                        <Border x:Name="ConnectionBadge" CornerRadius="10" Padding="9,2,9,3" Margin="10,0,0,0" VerticalAlignment="Center"
-                                                Background="{DynamicResource ControlBackgroundBrush}">
-                                            <TextBlock x:Name="ConnectionBadgeText" Text="未连接" FontSize="11.5" FontWeight="SemiBold"
-                                                       Foreground="{DynamicResource TextTertiaryBrush}" />
-                                        </Border>
-                                        <Border x:Name="ReadOnlyBadge" CornerRadius="10" Padding="7,3,7,3" Margin="6,0,0,0" VerticalAlignment="Center"
-                                                Background="{DynamicResource ControlBackgroundBrush}" Visibility="Collapsed"
-                                                ToolTip="型号未识别，仅可查看，已禁用读取与写入" ToolTipService.ShowOnDisabled="True">
-                                            <TextBlock Text="&#xE72E;" FontFamily="{StaticResource IconFontFamily}" FontSize="11"
-                                                       Foreground="{DynamicResource WarningTextBrush}" VerticalAlignment="Center" />
-                                        </Border>
-                                    </WrapPanel>
-                                    <TextBlock x:Name="DeviceSubtitleText" Style="{StaticResource CaptionTextStyle}" Margin="0,5,0,0" TextWrapping="Wrap"
-                                               Text="正在检测…" />
-
-                                    <!-- 状态区：电量圆环（未连接时为灰色空环）+ 固件 / 充电中 -->
-                                    <WrapPanel x:Name="DeviceStatsPanel" Margin="0,10,0,0" Visibility="Collapsed" />
-
-                                    <!-- 多个设备时的选择 -->
-                                    <StackPanel x:Name="DevicePickerSection" Margin="0,10,0,0" Visibility="Collapsed">
-                                        <TextBlock Text="检测到多个设备，请选择：" Style="{StaticResource CaptionTextStyle}" />
-                                        <ComboBox x:Name="DevicePicker" Width="360" HorizontalAlignment="Left" Margin="0,6,0,0"
-                                                  SelectionChanged="DevicePicker_SelectionChanged" />
-                                    </StackPanel>
-                                </StackPanel>
-
-                                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top">
-                                    <Button x:Name="ReadDeviceButton" Content="连接 / 读取" Style="{StaticResource PrimaryButtonStyle}"
-                                            MinWidth="112" Click="ReadDevice_Click" />
-                                    <Button x:Name="RefreshDevicesButton" Content="刷新" Style="{StaticResource SecondaryButtonStyle}"
-                                            Margin="8,0,0,0" Click="RefreshDevices_Click" ToolTip="重新扫描并连接鼠标" />
-                                </StackPanel>
-                            </Grid>
-
-                            <Border x:Name="DeviceBannerRow" CornerRadius="6" Padding="10,8" Margin="0,14,0,0" Visibility="Collapsed">
-                                <StackPanel Orientation="Horizontal">
-                                    <TextBlock x:Name="DeviceBannerGlyph" FontFamily="{StaticResource IconFontFamily}" FontSize="12.5"
-                                               VerticalAlignment="Top" Margin="0,2,8,0" />
-                                    <TextBlock x:Name="DeviceBannerText" FontSize="12.5" TextWrapping="Wrap" MaxWidth="700" />
-                                </StackPanel>
-                            </Border>
-                        </StackPanel>
-                    </Border>
-
-                    <!-- ==================== 分区切换 ==================== -->
-                    <WrapPanel Margin="0,14,0,0" Focusable="False">
-                        <RadioButton x:Name="TabOverview" Content="概览" Tag="overview" GroupName="TsgTab" IsChecked="True"
-                                     Style="{StaticResource PillRadioButtonStyle}" Checked="Tab_Checked" />
-                        <RadioButton x:Name="TabConfig" Content="配置" Tag="config" GroupName="TsgTab"
-                                     Style="{StaticResource PillRadioButtonStyle}" Checked="Tab_Checked" />
-                        <RadioButton x:Name="TabBindings" Content="按键映射" Tag="bindings" GroupName="TsgTab"
-                                     Style="{StaticResource PillRadioButtonStyle}" Checked="Tab_Checked" />
-                        <RadioButton x:Name="TabMacros" Content="宏" Tag="macros" GroupName="TsgTab"
-                                     Style="{StaticResource PillRadioButtonStyle}" Checked="Tab_Checked" />
-                    </WrapPanel>
+                <!-- 可滚动主内容 -->
+                <StackPanel x:Name="ScrollContentRoot" Visibility="Collapsed">
 
                     <!-- 校验问题汇总（关键词式短提示，使用物理按键名） -->
                     <Border x:Name="ValidationBanner" CornerRadius="6" Padding="12,8,12,9" Margin="0,10,0,0" Visibility="Collapsed"
@@ -559,57 +604,5 @@
                 </StackPanel>
             </StackPanel>
         </ScrollViewer>
-
-        <!-- ============================ 操作结果提示 ============================ -->
-        <Border x:Name="ResultBanner" Grid.Row="1" CornerRadius="6" Margin="0,4,0,8" Visibility="Collapsed"
-                Background="{DynamicResource ControlBackgroundBrush}" BorderBrush="{DynamicResource ControlStrokeBrush}" BorderThickness="1">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="4" />
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <Border x:Name="ResultStripe" Grid.Column="0" CornerRadius="4,0,0,4" Background="{DynamicResource AccentBrush}" />
-                <StackPanel Grid.Column="1" Margin="12,9,8,9">
-                    <TextBlock x:Name="ResultTitle" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap"
-                               Foreground="{DynamicResource TextPrimaryBrush}" />
-                    <TextBlock x:Name="ResultMessage" FontSize="12.5" TextWrapping="Wrap" Margin="0,3,0,0" LineHeight="18"
-                               Foreground="{DynamicResource TextSecondaryBrush}" />
-                </StackPanel>
-                <Button x:Name="ResultActionButton" Grid.Column="2" Content="恢复设备基线" Style="{StaticResource SecondaryButtonStyle}"
-                        Padding="12,5" MinHeight="30" Margin="0,0,6,0" VerticalAlignment="Center" Visibility="Collapsed"
-                        Click="RestoreDeviceBaseline_Click" ToolTip="再次把设备配置与按键恢复为读取设备时的基线（宏按本地保存数据重新发送）" />
-                <Button x:Name="ResultCloseButton" Grid.Column="3" Content="&#xE711;" Style="{StaticResource IconButtonStyle}"
-                        VerticalAlignment="Top" Margin="0,6,6,0" ToolTip="关闭提示" Click="ResultClose_Click" />
-            </Grid>
-        </Border>
-
-        <!-- ============================ 固定底部应用栏 ============================ -->
-        <Border Grid.Row="2" Style="{StaticResource CardBorderStyle}" Padding="16,12,16,12" Margin="0,2,0,0">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-
-                <StackPanel VerticalAlignment="Center" Margin="2,0,12,0">
-                    <TextBlock x:Name="BarHeadline" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap"
-                               Foreground="{DynamicResource TextSecondaryBrush}" Text="正在读取本机草稿…" />
-                    <TextBlock x:Name="BarDetail" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Margin="0,2,0,0" />
-                </StackPanel>
-
-                <Button x:Name="ReadBarButton" Grid.Column="1" Content="从设备读取" Style="{StaticResource SecondaryButtonStyle}"
-                        MinWidth="98" Click="ReadFromDevice_Click" ToolTip="读取鼠标的 DPI、灯光和按键配置到界面（宏保留当前本地配置）" />
-                <Button x:Name="RevertBaselineButton" Grid.Column="2" Content="恢复基准" Style="{StaticResource SecondaryButtonStyle}"
-                        MinWidth="98" Margin="8,0,0,0" Click="RevertBaseline_Click"
-                        ToolTip="放弃尚未写入设备的改动，把配置与按键恢复为读取设备时的基线（宏保留当前本地内容）" />
-                <Button x:Name="ApplyBarButton" Grid.Column="3" Content="写入设备" Style="{StaticResource PrimaryButtonStyle}"
-                        MinWidth="128" Margin="8,0,0,0" Click="ApplyToDevice_Click"
-                        ToolTip="把当前配置写入鼠标，并在写入后读回校验；失败时自动回滚" />
-            </Grid>
-        </Border>
     </Grid>
 </UserControl>

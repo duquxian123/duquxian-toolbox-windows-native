@@ -3,35 +3,67 @@ using DuquxianToolbox.Plugin.MouseTsg809.Views;
 namespace DuquxianToolbox.Plugin.MouseTsg809.Tests;
 
 /// <summary>
-/// 「写入成功」结果提示条的自动消失规则：只有写入成功的 Success 结果会在 10 秒无操作后关闭；
-/// 读取成功、恢复基线成功、Info 提示与所有错误都保持常驻，直到手动点 ×。
+/// 上方 ResultBanner 的显示策略：
+/// 普通成功 / 失败只走底部气泡，不再显示上方结果条；
+/// 唯一例外是写入部分失败（code 为 "apply-partial"）且 isError 为 true，此时保留上方错误条与「恢复设备基线」按钮。
+/// code 使用 Ordinal 精确比较，不做大小写折叠或空白裁剪。
 /// </summary>
-public class ResultBannerAutoHideTests
+public class Tsg809ResultBannerPolicyTests
 {
     [Fact]
-    public void DelayIsTenSeconds()
+    public void ShowsBannerForPartialApplyError()
     {
-        Assert.Equal(TimeSpan.FromSeconds(10), ResultBannerAutoHide.Delay);
-    }
-
-    [Fact]
-    public void AppliesOnlyToWriteSuccessResult()
-    {
-        Assert.True(ResultBannerAutoHide.Applies(isSuccess: true, ResultBannerAutoHide.Title));
-        Assert.Equal("写入成功", ResultBannerAutoHide.Title);
+        Assert.True(Tsg809ResultBannerPolicy.ShouldShow(isError: true, code: "apply-partial"));
     }
 
     [Theory]
-    [InlineData(true, "已读取设备配置")]
-    [InlineData(true, "设备基线已恢复")]
-    [InlineData(true, "已恢复设备基线")]
-    [InlineData(true, "写入成功 · 部分写入")]
-    [InlineData(false, "写入成功")]
-    [InlineData(false, "写入失败")]
-    [InlineData(false, "写入失败 · 部分写入")]
-    [InlineData(false, "写入失败 · 已回滚")]
-    public void DoesNotApplyToOtherResults(bool isSuccess, string title)
+    [InlineData("apply-partial")]
+    [InlineData("apply-rolled-back")]
+    [InlineData("apply-failed")]
+    [InlineData("write-partial")]
+    public void HiddenWhenNotError(string code)
     {
-        Assert.False(ResultBannerAutoHide.Applies(isSuccess, title));
+        Assert.False(Tsg809ResultBannerPolicy.ShouldShow(isError: false, code: code));
+    }
+
+    [Fact]
+    public void HiddenWhenNotErrorAndCodeIsNull()
+    {
+        Assert.False(Tsg809ResultBannerPolicy.ShouldShow(isError: false, code: null));
+    }
+
+    [Fact]
+    public void HiddenWhenErrorCodeIsNull()
+    {
+        Assert.False(Tsg809ResultBannerPolicy.ShouldShow(isError: true, code: null));
+    }
+
+    [Fact]
+    public void HiddenWhenErrorCodeIsEmpty()
+    {
+        Assert.False(Tsg809ResultBannerPolicy.ShouldShow(isError: true, code: ""));
+    }
+
+    [Theory]
+    [InlineData("apply-rolled-back")]
+    [InlineData("apply-failed")]
+    [InlineData("write-partial")]
+    [InlineData("apply-partial-")]
+    [InlineData("partial")]
+    public void HiddenForOtherErrorCodes(string code)
+    {
+        Assert.False(Tsg809ResultBannerPolicy.ShouldShow(isError: true, code: code));
+    }
+
+    [Theory]
+    [InlineData("APPLY-PARTIAL")]
+    [InlineData("Apply-Partial")]
+    [InlineData(" apply-partial ")]
+    [InlineData("apply-partial ")]
+    [InlineData(" apply-partial")]
+    [InlineData("apply\u2011partial")]
+    public void HiddenWhenCodeDiffersInCaseOrWhitespace(string code)
+    {
+        Assert.False(Tsg809ResultBannerPolicy.ShouldShow(isError: true, code: code));
     }
 }

@@ -1,6 +1,5 @@
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Input;
 using System.Windows.Threading;
 using DuquxianToolbox.Core;
 using DuquxianToolbox.Plugin.MouseTsg809.Core;
@@ -10,7 +9,7 @@ using KeyBinding = DuquxianToolbox.Plugin.MouseTsg809.Models.KeyBinding;
 namespace DuquxianToolbox.Plugin.MouseTsg809.Views;
 
 /// <summary>
-/// TSG809 鼠标驱动界面：设备状态卡 + 概览 / 配置 / 按键映射 / 宏 四个分区 + 固定底部应用栏。
+/// TSG809 鼠标驱动界面：固定顶部设备状态卡（含操作栏）+ 概览 / 配置 / 按键映射 / 宏 四个分区。
 /// 界面只负责交互与呈现；协议、校验、读回验证、存储全部在 Core 中。
 /// 本文件：状态字段、生命周期、设备操作（刷新 / 读取 / 写入 / 恢复）与草稿暂存。
 /// </summary>
@@ -46,10 +45,7 @@ public partial class Tsg809View : UserControl
         MacroTitle = 16,
     }
 
-    private sealed record OperationResult(ResultKind Kind, string Title, string Message, string? Code)
-    {
-        public bool AutoDismiss => ResultBannerAutoHide.Applies(Kind == ResultKind.Success, Title);
-    }
+    private sealed record OperationResult(ResultKind Kind, string Title, string Message, string? Code);
 
     private sealed record PendingSave(MouseProfile Profile, string Serialized);
 
@@ -72,9 +68,6 @@ public partial class Tsg809View : UserControl
     private bool _suppress;
     private string _selectedTab = "overview";
     private OperationResult? _lastResult;
-    // 「写入成功」结果提示条：10 秒无操作自动关闭；鼠标悬停在提示条上时暂停，移开后重新计时。
-    private readonly DispatcherTimer _resultAutoHideTimer;
-    private bool _resultBannerHovered;
 
     // 草稿自动暂存（500ms 防抖；失败后 3 秒重试）
     private DispatcherTimer? _saveTimer;
@@ -89,10 +82,6 @@ public partial class Tsg809View : UserControl
     {
         _context = context;
         InitializeComponent();
-        _resultAutoHideTimer = new DispatcherTimer { Interval = ResultBannerAutoHide.Delay };
-        _resultAutoHideTimer.Tick += ResultAutoHideTimer_Tick;
-        ResultBanner.MouseEnter += ResultBanner_MouseEnter;
-        ResultBanner.MouseLeave += ResultBanner_MouseLeave;
     }
 
     // ================================================================== 状态辅助
@@ -178,46 +167,8 @@ public partial class Tsg809View : UserControl
 
     private void SetResult(ResultKind kind, string title, string message, string? code = null)
     {
-        _resultAutoHideTimer.Stop();
         _lastResult = new OperationResult(kind, title, message, code);
         RenderResultBanner();
-        if (_lastResult.AutoDismiss && !_resultBannerHovered)
-        {
-            StartResultAutoHideTimer();
-        }
-    }
-
-    private void StartResultAutoHideTimer()
-    {
-        _resultAutoHideTimer.Stop();
-        _resultAutoHideTimer.Start();
-    }
-
-    private void ResultAutoHideTimer_Tick(object? sender, EventArgs e)
-    {
-        _resultAutoHideTimer.Stop();
-        if (_lastResult is not { AutoDismiss: true } || _resultBannerHovered)
-        {
-            return;
-        }
-
-        _lastResult = null;
-        RenderResultBanner();
-    }
-
-    private void ResultBanner_MouseEnter(object sender, MouseEventArgs e)
-    {
-        _resultBannerHovered = true;
-        _resultAutoHideTimer.Stop();
-    }
-
-    private void ResultBanner_MouseLeave(object sender, MouseEventArgs e)
-    {
-        _resultBannerHovered = false;
-        if (_lastResult is { AutoDismiss: true } && ResultBanner.Visibility == Visibility.Visible)
-        {
-            StartResultAutoHideTimer();
-        }
     }
 
     private async Task RunUiAsync(Func<Task> action)
@@ -256,8 +207,6 @@ public partial class Tsg809View : UserControl
         DetachWindowHook();
         _saveTimer?.Stop();
         _retryTimer?.Stop();
-        _resultAutoHideTimer.Stop();
-        _resultBannerHovered = false;
         if (_state is not null && _service is not null && IsDirty)
         {
             _ = FlushOnUnloadAsync(_state.Profile.Clone());
@@ -530,17 +479,21 @@ public partial class Tsg809View : UserControl
         }
 
         Revalidate();
-        _busy = Busy.None;
+        _busy = Busy.Refresh;
         RenderAll();
-
-        await RefreshDeviceCoreAsync(notifyOnError: false, refreshBaseline: false);
-        if (Connected && ModelKnown)
+        try
         {
-            await RefreshBaselineAsync();
+            await RefreshDeviceCoreAsync(notifyOnError: false, refreshBaseline: false);
+            if (Connected && ModelKnown)
+            {
+                await RefreshBaselineAsync();
+            }
         }
-
-        _busy = Busy.None;
-        RenderAll();
+        finally
+        {
+            _busy = Busy.None;
+            RenderAll();
+        }
     }
 
     private async Task RefreshDeviceCoreAsync(bool notifyOnError, bool refreshBaseline)
@@ -639,7 +592,7 @@ public partial class Tsg809View : UserControl
         }
     }
 
-    // ================================================================== 事件：设备与底部操作
+    // ================================================================== 事件：设备与设备卡操作行
 
     private async void RetryLoad_Click(object sender, RoutedEventArgs e)
     {
@@ -719,6 +672,7 @@ public partial class Tsg809View : UserControl
         }
     }
 
+    // 顶部应用栏「连接 / 读取 / 从设备读取」统一入口：未连接时先连接再读取，已连接时直接读取。
     private async void ReadDevice_Click(object sender, RoutedEventArgs e)
     {
         await RunUiAsync(async () =>
@@ -742,11 +696,6 @@ public partial class Tsg809View : UserControl
         });
     }
 
-    private async void ReadFromDevice_Click(object sender, RoutedEventArgs e)
-    {
-        await RunUiAsync(ReadFromDeviceCoreAsync);
-    }
-
     private async Task ReadFromDeviceCoreAsync()
     {
         if (_service is null || Profile is null || _busy != Busy.None)
@@ -757,12 +706,14 @@ public partial class Tsg809View : UserControl
         if (!Connected)
         {
             SetResult(ResultKind.Error, "无法读取", "鼠标未连接，请先连接并刷新。");
+            _context.Notify("无法读取：鼠标未连接，请先连接并刷新。", NotificationLevel.Error);
             return;
         }
 
         if (!ModelKnown)
         {
             SetResult(ResultKind.Error, "无法读取", "型号未识别，无法读取。");
+            _context.Notify("无法读取：型号未识别，无法读取。", NotificationLevel.Error);
             return;
         }
 
@@ -839,12 +790,14 @@ public partial class Tsg809View : UserControl
         if (!Connected)
         {
             SetResult(ResultKind.Error, "无法写入", "鼠标未连接，请先连接并刷新。");
+            _context.Notify("无法写入：鼠标未连接，请先连接并刷新。", NotificationLevel.Error);
             return;
         }
 
         if (!ModelKnown)
         {
             SetResult(ResultKind.Error, "无法写入", "型号未识别，无法写入。");
+            _context.Notify("无法写入：型号未识别，无法写入。", NotificationLevel.Error);
             return;
         }
 
@@ -978,6 +931,7 @@ public partial class Tsg809View : UserControl
             : macros.FirstOrDefault()?.Id;
         AfterEdit(EditScope.Config | EditScope.Bindings | EditScope.MacroList | EditScope.MacroEditor);
         SetResult(ResultKind.Info, "已恢复设备基线", "配置与按键已恢复为基线；宏保留本地内容。");
+        _context.Notify("已恢复设备基线：配置与按键已恢复为基线；宏保留本地内容。", NotificationLevel.Success);
     }
 
     private async void RestoreDeviceBaseline_Click(object sender, RoutedEventArgs e)
@@ -999,6 +953,7 @@ public partial class Tsg809View : UserControl
         if (!Connected || !ModelKnown)
         {
             SetResult(ResultKind.Error, "无法恢复基线", "鼠标未连接或型号未识别。");
+            _context.Notify("无法恢复基线：鼠标未连接或型号未识别。", NotificationLevel.Error);
             return;
         }
 
@@ -1050,18 +1005,17 @@ public partial class Tsg809View : UserControl
 
     private void ResultClose_Click(object sender, RoutedEventArgs e)
     {
-        _resultAutoHideTimer.Stop();
-        _resultBannerHovered = false;
         _lastResult = null;
         RenderResultBanner();
     }
 }
 
-/// <summary>「写入成功」结果提示条的自动消失规则：只有成功结果且标题为「写入成功」时，10 秒无操作后自动关闭。</summary>
-public static class ResultBannerAutoHide
+/// <summary>
+/// 上方结果条（ResultBanner）的显示策略：普通成功/失败只保留底部气泡，
+/// 仅「写入中途失败（部分写入）」保留上方错误条，因为上面有「恢复设备基线」补救按钮。
+/// </summary>
+public static class Tsg809ResultBannerPolicy
 {
-    public const string Title = "写入成功";
-    public static readonly TimeSpan Delay = TimeSpan.FromSeconds(10);
-
-    public static bool Applies(bool isSuccess, string title) => isSuccess && title == Title;
+    public static bool ShouldShow(bool isError, string? code)
+        => isError && string.Equals(code, "apply-partial", StringComparison.Ordinal);
 }

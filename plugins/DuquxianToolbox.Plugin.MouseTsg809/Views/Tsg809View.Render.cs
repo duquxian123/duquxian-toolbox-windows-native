@@ -7,7 +7,7 @@ using DuquxianToolbox.Plugin.MouseTsg809.Models;
 
 namespace DuquxianToolbox.Plugin.MouseTsg809.Views;
 
-/// <summary>界面渲染：设备卡、分区切换、校验汇总、概览、应用栏与结果提示。</summary>
+/// <summary>界面渲染：设备卡（含操作行）、分区切换、校验汇总、概览与结果提示。</summary>
 public partial class Tsg809View
 {
     // ================================================================== 总入口
@@ -23,6 +23,7 @@ public partial class Tsg809View
         LoadingCard.Visibility = !ready && _loadError is null ? Visibility.Visible : Visibility.Collapsed;
         LoadErrorCard.Visibility = _loadError is not null ? Visibility.Visible : Visibility.Collapsed;
         MainRoot.Visibility = ready ? Visibility.Visible : Visibility.Collapsed;
+        ScrollContentRoot.Visibility = ready ? Visibility.Visible : Visibility.Collapsed;
         if (_loadError is not null)
         {
             LoadErrorText.Text = _loadError;
@@ -32,6 +33,7 @@ public partial class Tsg809View
         RenderResultBanner();
         if (!ready)
         {
+            // 加载中 / 加载失败：MainRoot（含设备卡与操作行）隐藏，只显示加载或错误卡片。
             return;
         }
 
@@ -117,6 +119,7 @@ public partial class Tsg809View
         }
 
         _selectedTab = tag;
+        MainScroll.ScrollToTop();
         RenderTabsVisibility();
         switch (tag)
         {
@@ -276,32 +279,9 @@ public partial class Tsg809View
             DeviceBannerText.SetResourceReference(TextBlock.ForegroundProperty, brushKey);
         }
 
-        // 顶部按钮
+        // 操作区「刷新」按钮
         RefreshDevicesButton.IsEnabled = CanEdit;
         RefreshDevicesButton.Content = _busy == Busy.Refresh ? "刷新中…" : "刷新";
-
-        if (_busy == Busy.Read)
-        {
-            ReadDeviceButton.Content = "正在读取…";
-            ReadDeviceButton.IsEnabled = false;
-        }
-        else if (_busy == Busy.Refresh)
-        {
-            ReadDeviceButton.Content = connected ? "从设备读取" : "正在连接…";
-            ReadDeviceButton.IsEnabled = false;
-        }
-        else
-        {
-            ReadDeviceButton.Content = connected ? "从设备读取" : "连接 / 读取";
-            ReadDeviceButton.IsEnabled = CanEdit && (!connected || modelKnown);
-        }
-
-        ReadDeviceButton.ToolTip = connected && !modelKnown
-            ? "型号未识别，无法读取"
-            : connected
-                ? "读取 DPI、灯光与按键（宏保留本地内容）"
-                : "连接鼠标并读取配置";
-        ToolTipService.SetShowOnDisabled(ReadDeviceButton, true);
     }
 
     // ================================================================== 校验汇总 / 结果提示
@@ -337,13 +317,14 @@ public partial class Tsg809View
 
     private void RenderResultBanner()
     {
-        if (_lastResult is null)
+        var result = _lastResult;
+        if (result is null
+            || !Tsg809ResultBannerPolicy.ShouldShow(result.Kind == ResultKind.Error, result.Code))
         {
             ResultBanner.Visibility = Visibility.Collapsed;
             return;
         }
 
-        var result = _lastResult;
         ResultBanner.Visibility = Visibility.Visible;
         ResultTitle.Text = result.Title;
         ResultMessage.Text = result.Message;
@@ -500,7 +481,7 @@ public partial class Tsg809View
         return chip;
     }
 
-    // ================================================================== 底部应用栏
+    // ================================================================== 设备卡内操作行（状态 + 读取/恢复/写入）
 
     private void RenderBottomBar()
     {
@@ -570,16 +551,36 @@ public partial class Tsg809View
 
         BarHeadline.Text = headline;
         BarDetail.Text = detail;
+        BarDetail.ToolTip = detail.Length > 0 ? detail : null;
         BarDetail.Visibility = detail.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         var emphasize = _busy == Busy.None && Connected && ModelKnown && _errors.Count == 0 && HasUnappliedChanges;
         BarHeadline.SetResourceReference(TextBlock.ForegroundProperty, emphasize ? "TextPrimaryBrush" : "TextSecondaryBrush");
 
-        ReadBarButton.IsEnabled = CanEdit && CanRead;
-        ReadBarButton.Content = _busy == Busy.Read ? "正在读取…" : "从设备读取";
-        ReadBarButton.ToolTip = CanRead
-            ? "读取 DPI、灯光与按键（宏保留本地内容）"
-            : !Connected ? "需先连接设备" : "型号未识别，已禁用读取";
+        var connected = Connected;
+        var modelKnown = ModelKnown;
+        if (_busy == Busy.Read)
+        {
+            ReadBarButton.Content = "正在读取…";
+            ReadBarButton.IsEnabled = false;
+        }
+        else if (_busy == Busy.Refresh)
+        {
+            ReadBarButton.Content = connected ? "从设备读取" : "正在连接…";
+            ReadBarButton.IsEnabled = false;
+        }
+        else
+        {
+            ReadBarButton.Content = connected ? "从设备读取" : "连接 / 读取";
+            ReadBarButton.IsEnabled = CanEdit && (!connected || modelKnown);
+        }
+
+        ReadBarButton.ToolTip = connected && !modelKnown
+            ? "型号未识别，无法读取"
+            : connected
+                ? "读取 DPI、灯光与按键（宏保留本地内容）"
+                : "连接鼠标并读取配置";
         ToolTipService.SetShowOnDisabled(ReadBarButton, true);
+        ReadBarButton.SetResourceReference(FrameworkElement.StyleProperty, connected ? "SecondaryButtonStyle" : "PrimaryButtonStyle");
 
         RevertBaselineButton.IsEnabled = CanEdit && _deviceBaseline is not null && (HasUnappliedChanges || IsDirty);
 
