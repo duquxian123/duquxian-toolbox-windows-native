@@ -47,6 +47,7 @@ public partial class Tsg809View
         }
 
         RenderBindingSection();
+        RenderPresetBar();
         RenderMacroSection();
         RenderBottomBar();
     }
@@ -77,6 +78,7 @@ public partial class Tsg809View
             if (scope.HasFlag(EditScope.Bindings) || scope.HasFlag(EditScope.MacroList) || scope.HasFlag(EditScope.MacroTitle))
             {
                 RenderBindingSection();
+                RenderPresetBar();
             }
         }
         else if (_selectedTab == "macros")
@@ -131,6 +133,7 @@ public partial class Tsg809View
                 break;
             case "bindings":
                 RenderBindingSection();
+                RenderPresetBar();
                 break;
             case "macros":
                 RenderMacroSection();

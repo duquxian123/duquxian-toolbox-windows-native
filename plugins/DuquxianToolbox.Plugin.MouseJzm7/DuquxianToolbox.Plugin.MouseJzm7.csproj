@@ -8,7 +8,7 @@
     <LangVersion>latest</LangVersion>
     <RootNamespace>DuquxianToolbox.Plugin.MouseJzm7</RootNamespace>
     <AssemblyName>DuquxianToolbox.Plugin.MouseJzm7</AssemblyName>
-    <Version>0.3.4</Version>
+    <Version>0.4.3</Version>
   </PropertyGroup>
 
   <ItemGroup>

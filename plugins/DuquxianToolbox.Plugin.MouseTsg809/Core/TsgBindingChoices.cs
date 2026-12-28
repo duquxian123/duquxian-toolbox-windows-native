@@ -37,6 +37,7 @@ public sealed record BindingChoice(string Id, string Text, BindingChoiceKind Kin
 public static class TsgBindingChoices
 {
     public const string MissingMacroId = "__missing__";
+    public const string CurrentUnknownId = "__current__";
     public const string MacroGroup = "宏";
     public const string PlaceholderText = "选择动作…";
     public const string NoMacrosHint = "还没有宏，先到「宏」页新建";
@@ -46,12 +47,21 @@ public static class TsgBindingChoices
     public static List<BindingChoice> Build(MouseProfile profile, KeyBinding binding)
     {
         var label = TsgMacroUtils.CurrentLabel(binding, profile.Macros);
+        var missingMacro = label.IsMacro && label.MissingMacro;
         var items = new List<BindingChoice>
         {
-            label.IsMacro && label.MissingMacro
+            missingMacro
                 ? new BindingChoice(MissingMacroId, "宏（已不存在）", BindingChoiceKind.Placeholder)
                 : new BindingChoice("", PlaceholderText, BindingChoiceKind.Placeholder),
         };
+
+        // 设备里的自定义 / 未知动作（不在动作表里）：单独放一项不可选的“当前动作”占位，
+        // 让唯一的详情下拉框也能显示它，而不是只显示「选择动作…」。
+        if (!missingMacro && TsgActions.FindById(TsgMacroUtils.SelectionLabel(binding)) is null)
+        {
+            var currentText = string.IsNullOrWhiteSpace(label.Label) ? "设备原动作" : label.Label.Trim();
+            items.Add(new BindingChoice(CurrentUnknownId, $"当前：{currentText}（保持原样）", BindingChoiceKind.Placeholder));
+        }
 
         foreach (var group in GroupOrder)
         {
@@ -81,13 +91,21 @@ public static class TsgBindingChoices
         return items;
     }
 
-    /// <summary>当前绑定在列表中的下标：优先匹配动作或宏项，其余（未知动作、已不存在的宏）落在开头的占位项。</summary>
+    /// <summary>当前绑定在列表中的下标：优先匹配动作或宏项；已不存在的宏落在开头占位项；未知动作落在“当前：…（保持原样）”占位项。</summary>
     public static int SelectedIndex(IReadOnlyList<BindingChoice> items, KeyBinding binding)
     {
         var selectedId = TsgMacroUtils.SelectionLabel(binding);
         for (var index = 0; index < items.Count; index++)
         {
             if (items[index].IsSelectable && items[index].Id == selectedId)
+            {
+                return index;
+            }
+        }
+
+        for (var index = 0; index < items.Count; index++)
+        {
+            if (items[index].Id == CurrentUnknownId)
             {
                 return index;
             }

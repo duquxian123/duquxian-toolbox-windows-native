@@ -11,7 +11,7 @@
     <AssemblyName>DuquxianToolbox</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
-    <Version>0.3.4</Version>
+    <Version>0.4.3</Version>
     <!-- 自包含输出：exe 自带 .NET 运行时，拷到别的 Windows 11 电脑上无需安装任何依赖即可运行 -->
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>true</SelfContained>

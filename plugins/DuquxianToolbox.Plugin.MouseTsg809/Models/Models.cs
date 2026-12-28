@@ -235,6 +235,19 @@ public sealed class MouseProfile
     };
 }
 
+/// <summary>按键预设：名称 + 8 个可配置按键（Index 1..8，不含锁定的鼠标左键）的映射快照。</summary>
+public sealed class MousePreset
+{
+    public string Name { get; set; } = "";
+    public List<KeyBinding> Bindings { get; set; } = []; // 仅 Index 1..8（不含锁定的鼠标左键）
+
+    public MousePreset Clone() => new()
+    {
+        Name = Name,
+        Bindings = Bindings.Select(binding => binding.Clone()).ToList(),
+    };
+}
+
 public sealed class MouseState
 {
     public int Version { get; set; } = 1;

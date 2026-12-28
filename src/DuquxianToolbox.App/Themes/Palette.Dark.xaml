@@ -39,6 +39,14 @@
     <SolidColorBrush x:Key="WarningTextBrush" Color="#F3C05E" />
     <SolidColorBrush x:Key="ErrorTextBrush" Color="#FF99A4" />
 
+    <!-- 按键映射状态色：下拉框与示意图标签（绿=与鼠标一致，橙=已修改、尚未写入） -->
+    <SolidColorBrush x:Key="BindingSyncedBrush" Color="#8BCF6A" />
+    <SolidColorBrush x:Key="BindingSyncedBackgroundBrush" Color="#2E8BCF6A" />
+    <SolidColorBrush x:Key="BindingPendingBrush" Color="#F0A65A" />
+    <SolidColorBrush x:Key="BindingPendingBackgroundBrush" Color="#33F0A65A" />
+    <!-- 示意图右侧标签的分组分隔线（深色底上极淡的线） -->
+    <SolidColorBrush x:Key="DiagramGroupSeparatorBrush" Color="#26FFFFFF" />
+
     <!-- 交互状态 -->
     <SolidColorBrush x:Key="DividerBrush" Color="#17FFFFFF" />
     <SolidColorBrush x:Key="SubtleHoverBrush" Color="#0FFFFFFF" />

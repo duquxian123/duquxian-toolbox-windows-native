@@ -110,9 +110,25 @@ public class BindingChoicesTests
         var macroIndex = TsgBindingChoices.SelectedIndex(items, macroBinding);
         Assert.Equal("macro:macro-b", items[macroIndex].Id);
 
-        // 未知的设备原动作落在开头的占位项。
+        // 未知的设备原动作（自定义动作）：单独作为不可选的「当前：…（保持原样）」占位项显示，并被预选中。
         var unknown = TsgTestHelpers.Binding(3, "vendor.unknown", 240, 9, 9, 9, "厂商动作");
-        Assert.Equal(0, TsgBindingChoices.SelectedIndex(items, unknown));
+        var unknownItems = TsgBindingChoices.Build(profile, unknown);
+        var unknownIndex = TsgBindingChoices.SelectedIndex(unknownItems, unknown);
+        Assert.Equal(1, unknownIndex);
+        Assert.Equal(TsgBindingChoices.CurrentUnknownId, unknownItems[unknownIndex].Id);
+        Assert.Equal("当前：厂商动作（保持原样）", unknownItems[unknownIndex].Text);
+        Assert.Equal(BindingChoiceKind.Placeholder, unknownItems[unknownIndex].Kind);
+        Assert.False(unknownItems[unknownIndex].IsSelectable);
+        Assert.Null(TsgBindingChoices.Apply(profile, 3, unknownItems[unknownIndex]));
+
+        // 已知动作的列表里不会多出这个占位项。
+        Assert.DoesNotContain(items, item => item.Id == TsgBindingChoices.CurrentUnknownId);
+
+        // 原始 raw: 动作同样显示为当前动作。
+        var raw = TsgTestHelpers.Binding(3, "raw:240:9:9:9", 240, 9, 9, 9, "自定义按键");
+        var rawItems = TsgBindingChoices.Build(profile, raw);
+        var rawIndex = TsgBindingChoices.SelectedIndex(rawItems, raw);
+        Assert.Equal("当前：自定义按键（保持原样）", rawItems[rawIndex].Text);
     }
 
     [Fact]

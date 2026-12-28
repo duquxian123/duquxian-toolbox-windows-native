@@ -212,6 +212,22 @@
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter TargetName="Root" Property="Opacity" Value="0.5" />
                             </Trigger>
+                            <!-- 按键映射状态色：由代码设置 ComboBox.Tag 触发（绿=与鼠标一致，橙=已修改尚未写入，红=宏已不存在）。
+                                 注意用 Trigger 直接比较模板父级（ComboBox）的 Tag 依赖属性；DataTrigger 绑 TemplatedParent 在模板触发器中不生效。 -->
+                            <Trigger Property="Tag" Value="BindingSynced">
+                                <Setter TargetName="Root" Property="Background" Value="{DynamicResource BindingSyncedBackgroundBrush}" />
+                                <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource BindingSyncedBrush}" />
+                                <Setter TargetName="Root" Property="BorderThickness" Value="1.5" />
+                            </Trigger>
+                            <Trigger Property="Tag" Value="BindingPending">
+                                <Setter TargetName="Root" Property="Background" Value="{DynamicResource BindingPendingBackgroundBrush}" />
+                                <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource BindingPendingBrush}" />
+                                <Setter TargetName="Root" Property="BorderThickness" Value="1.5" />
+                            </Trigger>
+                            <Trigger Property="Tag" Value="BindingError">
+                                <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource ErrorTextBrush}" />
+                                <Setter TargetName="Root" Property="BorderThickness" Value="1.5" />
+                            </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
@@ -547,13 +563,25 @@
                             </Border>
                         </StackPanel>
 
-                        <!-- ===== 按键映射：左侧鼠标俯视示意图 + 右侧映射详情 ===== -->
+                        <!-- ===== 按键映射：顶部三个预设槽位 + 左侧鼠标俯视示意图 + 右侧映射详情 ===== -->
                         <StackPanel x:Name="BindingsTab" Visibility="Collapsed">
-                            <Border Style="{StaticResource CardBorderStyle}" Padding="16,16,16,16">
+                            <!-- 按键预设：固定三个槽位（内容由 Tsg809View.Presets.cs 动态生成） -->
+                            <Border Style="{StaticResource CardBorderStyle}" Padding="16,12,16,14">
+                                <StackPanel>
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="按键预设" Style="{StaticResource CardTitleStyle}" VerticalAlignment="Center" />
+                                        <TextBlock Text="点一下整套换成预设内容，再点「写入设备」才生效" Style="{StaticResource CaptionTextStyle}"
+                                                   Margin="10,0,0,0" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                    <UniformGrid x:Name="PresetSlotsPanel" Columns="3" Margin="0,10,0,0" />
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource CardBorderStyle}" Padding="16,16,16,16" Margin="0,10,0,0">
                                 <Grid>
+                                    <!-- 下半部分左右约 7:3：左侧示意图区域约占 70%，右侧映射详情约占 30% -->
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="336" />
-                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="7*" />
+                                        <ColumnDefinition Width="3*" />
                                     </Grid.ColumnDefinitions>
 
                                     <StackPanel Grid.Column="0" Margin="0,0,16,0">

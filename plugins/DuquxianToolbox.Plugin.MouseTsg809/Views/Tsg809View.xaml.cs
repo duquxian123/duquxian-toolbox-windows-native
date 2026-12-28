@@ -387,6 +387,12 @@ public partial class Tsg809View : UserControl
         {
             RenderOverview();
         }
+        else if (_selectedTab == "bindings" && _deviceBaseline is null && _bindingCombo?.IsDropDownOpen != true)
+        {
+            // 未连接鼠标（没有设备基线）时，按键颜色是与本机草稿比较的：暂存成功后要重绘，
+            // 否则“已修改，尚未保存到本机”的橙色会一直停在界面上直到下次手动刷新。
+            RenderBindingSection();
+        }
     }
 
     /// <summary>立即把当前草稿写入本地（含尚未等到防抖的宏），失败则提示并返回 false。</summary>

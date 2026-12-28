@@ -37,6 +37,11 @@ public sealed class Tsg809Service
 
     public MouseProfile GetProfile() => _store.GetProfile();
 
+    public List<MousePreset> GetPresets() => _store.GetPresets();
+
+    public Task<List<MousePreset>> SavePresetsAsync(IReadOnlyList<MousePreset> presets)
+        => _store.SavePresetsAsync(presets);
+
     public Task<MouseState> SaveProfileAsync(MouseProfile profile)
         => _store.SaveProfileAsync(profile);
 

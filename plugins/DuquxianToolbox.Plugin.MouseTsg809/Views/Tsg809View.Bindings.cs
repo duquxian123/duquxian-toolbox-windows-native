@@ -1,8 +1,10 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
+using System.Windows.Input;
 using DuquxianToolbox.Plugin.MouseTsg809.Core;
 using DuquxianToolbox.Plugin.MouseTsg809.Models;
+using KeyBinding = DuquxianToolbox.Plugin.MouseTsg809.Models.KeyBinding;
 
 namespace DuquxianToolbox.Plugin.MouseTsg809.Views;
 
@@ -29,8 +31,49 @@ public partial class Tsg809View
         "出厂默认：灯光切换",
     ];
 
+    /// <summary>下拉框 Tag 的取值：与 XAML 模板中的 Trigger 对应（绿 = 与鼠标一致，橙 = 已修改未写入，红 = 宏已不存在）。</summary>
+    private const string BindingTagSynced = "BindingSynced";
+    private const string BindingTagPending = "BindingPending";
+    private const string BindingTagError = "BindingError";
+
+    /// <summary>按键映射的状态着色分类：详情下拉框与示意图叫出标签共用。</summary>
+    private enum BindingVisualState
+    {
+        /// <summary>中性：鼠标左键（锁定）或找不到绑定，不上状态色。</summary>
+        Neutral,
+
+        /// <summary>与基线一致（绿）。</summary>
+        Synced,
+
+        /// <summary>已修改，尚未写入鼠标 / 尚未保存（橙）。</summary>
+        Pending,
+
+        /// <summary>绑定的宏已不存在（红边）。</summary>
+        Error,
+    }
+
     private int _selectedBindingIndex = 4;
     private ComboBox? _bindingCombo;
+
+    /// <summary>
+    /// 计算某个按键的状态着色分类（详情下拉框与示意图标签共用）：
+    /// 绑定的宏已不存在（红）优先于已修改（橙），其余为与基线一致（绿）；
+    /// 鼠标左键（锁定）或找不到绑定时保持中性。
+    /// </summary>
+    private BindingVisualState BindingVisualStateOf(KeyBinding? binding, CurrentLabelResult label)
+    {
+        if (binding is null || binding.Index == 0)
+        {
+            return BindingVisualState.Neutral;
+        }
+
+        if (label.MissingMacro)
+        {
+            return BindingVisualState.Error;
+        }
+
+        return IsBindingModified(binding) ? BindingVisualState.Pending : BindingVisualState.Synced;
+    }
 
     private static string SlotTitle(int index)
         => TsgConstants.ButtonName(index);
@@ -160,27 +203,6 @@ public partial class Tsg809View
         head.Children.Add(tags);
         BindingDetailPanel.Children.Add(head);
 
-        // ---- 当前映射 ----
-        var currentBox = new Border
-        {
-            CornerRadius = new CornerRadius(6),
-            Padding = new Thickness(12, 9, 12, 10),
-            Margin = new Thickness(0, 12, 0, 0),
-            BorderThickness = new Thickness(1),
-        };
-        currentBox.SetResourceReference(Border.BackgroundProperty, "ControlBackgroundBrush");
-        currentBox.SetResourceReference(Border.BorderBrushProperty, "ControlStrokeBrush");
-        var currentStack = new StackPanel();
-        currentStack.Children.Add(TsgUi.Text("当前映射", 11.5, "TextTertiaryBrush"));
-        var currentBrush = label.MissingMacro
-            ? "ErrorTextBrush"
-            : TsgMacroUtils.IsDisabledBinding(binding) ? "TextSecondaryBrush" : "TextPrimaryBrush";
-        var currentLabel = TsgUi.Text(label.Label, 14, currentBrush, FontWeights.SemiBold, wrap: true);
-        currentLabel.Margin = new Thickness(0, 2, 0, 0);
-        currentStack.Children.Add(currentLabel);
-        currentBox.Child = currentStack;
-        BindingDetailPanel.Children.Add(currentBox);
-
         // ---- 锁定的鼠标左键 ----
         if (locked)
         {
@@ -205,6 +227,26 @@ public partial class Tsg809View
             HorizontalAlignment = HorizontalAlignment.Stretch,
         };
         combo.ItemContainerStyle = BuildBindingComboItemStyle();
+
+        // 按状态着色：由 Tag 触发 XAML 模板里的配色触发器（不在这里直接改 Background / BorderBrush）。
+        var visualState = BindingVisualStateOf(binding, label);
+        combo.Tag = visualState switch
+        {
+            BindingVisualState.Synced => BindingTagSynced,
+            BindingVisualState.Pending => BindingTagPending,
+            BindingVisualState.Error => BindingTagError,
+            _ => null,
+        };
+        var hasDeviceBaseline = _deviceBaseline is not null;
+        combo.ToolTip = visualState switch
+        {
+            BindingVisualState.Synced => hasDeviceBaseline ? "与鼠标当前配置一致" : "与本机保存的草稿一致",
+            BindingVisualState.Pending => hasDeviceBaseline ? "已修改，尚未写入鼠标" : "已修改，尚未保存到本机",
+            BindingVisualState.Error => "绑定的宏已不存在，请重新选择",
+            _ => null,
+        };
+        ToolTipService.SetShowOnDisabled(combo, true);
+        combo.Cursor = CanEdit ? Cursors.Hand : Cursors.Arrow;
         combo.SelectionChanged += (_, _) => OnBindingComboChanged(combo);
         _bindingCombo = combo;
         BindingDetailPanel.Children.Add(combo);
